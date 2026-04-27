@@ -180,6 +180,7 @@ class loginController extends ChangeNotifier {
 
   ///_____________________Login Api____________________///
   Future<void> login() async {
+    var deviceId = await getDeviceId();
     ApiResponse<dynamic> response = await _myRepo.logIn(
       tabber == 1
           ? {
@@ -191,6 +192,7 @@ class loginController extends ChangeNotifier {
             "device_type": Platform.isAndroid ? "android" : "ios",
             "device_token": deviceToken,
             "voip_token": CallNotificationService.voipToken,
+            "device_id": deviceId,
           }
           : {
             "email": emailController.text,
@@ -201,6 +203,7 @@ class loginController extends ChangeNotifier {
             "device_token": deviceToken,
             "device_type": Platform.isAndroid ? "android" : "ios",
             "voip_token": CallNotificationService.voipToken,
+            "device_id": deviceId,
           },
     );
 
@@ -283,6 +286,7 @@ class loginController extends ChangeNotifier {
     String? userIdentifier,
     String type,
   ) async {
+    var deviceId = await getDeviceId();
     ApiResponse<dynamic> response = await _myRepo.logSocialIn({
       "provider_type": type,
       "provider_id": userIdentifier,
@@ -293,6 +297,7 @@ class loginController extends ChangeNotifier {
       "device_token": deviceToken,
       "device_type": Platform.isAndroid ? "android" : "ios",
       "voip_token": CallNotificationService.voipToken,
+      "device_id": deviceId,
     });
 
     if (response.success == false) {

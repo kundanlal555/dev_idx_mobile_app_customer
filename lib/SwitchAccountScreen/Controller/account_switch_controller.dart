@@ -144,6 +144,7 @@ class AccountSwitchController extends ChangeNotifier {
 
   ///_____________________Login Api____________________///
   Future<void> login() async {
+    var deviceId = await getDeviceId();
     ApiResponse<dynamic> response = await _myRepo.logIn(
       tabber == 1
           ? {
@@ -155,6 +156,7 @@ class AccountSwitchController extends ChangeNotifier {
             "device_type": Platform.isAndroid ? "android" : "ios",
             "device_token": deviceToken,
             "voip_token": CallNotificationService.voipToken,
+            "device_id": deviceId,
           }
           : {
             "email": emailController.text,
@@ -164,6 +166,7 @@ class AccountSwitchController extends ChangeNotifier {
             "device_type": Platform.isAndroid ? "android" : "ios",
             "device_token": deviceToken,
             "voip_token": CallNotificationService.voipToken,
+            "device_id": deviceId,
           },
     );
 

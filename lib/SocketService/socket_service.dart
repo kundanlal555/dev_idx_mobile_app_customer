@@ -2223,15 +2223,17 @@ class SocketService with ChangeNotifier {
     // Timed retries are unreliable; instead, queue a one-shot "send accept on connect".
     late final void Function(dynamic) onConnectHandler;
 
-    void sendNow() {
-      if (_socket?.connected == true) {
-        debugPrint('📞 callAccept: emitting call:accept for callId=$callId');
-        _emitEvent('call:accept', {
-          'call_id': callId,
-          "device_token": CallNotificationService.voipToken,
-        });
-        _socket?.off('connect', onConnectHandler);
-      }
+    Future<void> sendNow() async {
+      if (_socket?.connected != true) return;
+      final deviceId = await getDeviceId() ?? '';
+      if (_socket?.connected != true) return;
+      debugPrint('📞 callAccept: emitting call:accept for callId=$callId');
+      _emitEvent('call:accept', {
+        'call_id': callId,
+        "device_token": CallNotificationService.voipToken,
+        "device_id": deviceId,
+      });
+      _socket?.off('connect', onConnectHandler);
     }
 
     onConnectHandler = (dynamic _) {
