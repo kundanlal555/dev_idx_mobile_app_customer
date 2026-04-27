@@ -1,0 +1,568 @@
+<!--&lt;!&ndash;<manifest xmlns:android="http://schemas.android.com/apk/res/android"&ndash;&gt;-->
+<!--&lt;!&ndash;    package="com.idxClient">&ndash;&gt;-->
+<!--&lt;!&ndash;    &lt;!&ndash; Permissions OUTSIDE <application> &ndash;&gt;&ndash;&gt;-->
+<!--&lt;!&ndash;    <uses-permission android:name="android.permission.INTERNET" />&ndash;&gt;-->
+<!--&lt;!&ndash;    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />&ndash;&gt;-->
+<!--&lt;!&ndash;    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />&ndash;&gt;-->
+<!--&lt;!&ndash;    <uses-permission android:name="android.permission.READ_CONTACTS" />&ndash;&gt;-->
+<!--&lt;!&ndash;    <uses-permission android:name="android.permission.WRITE_CONTACTS" />&ndash;&gt;-->
+<!--&lt;!&ndash;    &lt;!&ndash; ✅ IMAGE_PICKER VIDEO PERMISSIONS &ndash;&gt;&ndash;&gt;-->
+<!--&lt;!&ndash;    <uses-permission android:name="android.permission.INTERNET" />&ndash;&gt;-->
+<!--&lt;!&ndash;    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />&ndash;&gt;-->
+<!--&lt;!&ndash;    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />&ndash;&gt;-->
+<!--&lt;!&ndash;    <uses-permission android:name="android.permission.READ_CONTACTS" />&ndash;&gt;-->
+<!--&lt;!&ndash;    <uses-permission android:name="android.permission.WRITE_CONTACTS" />&ndash;&gt;-->
+
+<!--&lt;!&ndash;    &lt;!&ndash; ✅ VIDEO PICKER PERMISSIONS &ndash;&gt;&ndash;&gt;-->
+<!--&lt;!&ndash;    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />&ndash;&gt;-->
+<!--&lt;!&ndash;    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />&ndash;&gt;-->
+<!--&lt;!&ndash;    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />&ndash;&gt;-->
+<!--&lt;!&ndash;    <uses-permission android:name="android.permission.CAMERA" />&ndash;&gt;-->
+<!--&lt;!&ndash;    <uses-permission android:name="android.permission.RECORD_AUDIO" />&ndash;&gt;-->
+<!--&lt;!&ndash;    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />&ndash;&gt;-->
+
+<!--&lt;!&ndash;    <application&ndash;&gt;-->
+<!--&lt;!&ndash;        android:name="${applicationName}"&ndash;&gt;-->
+<!--&lt;!&ndash;        android:icon="@mipmap/ic_launcher"&ndash;&gt;-->
+<!--&lt;!&ndash;        android:label="IDX Client">&ndash;&gt;-->
+
+<!--&lt;!&ndash;        <activity&ndash;&gt;-->
+<!--&lt;!&ndash;            android:name=".MainActivity"&ndash;&gt;-->
+<!--&lt;!&ndash;            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"&ndash;&gt;-->
+<!--&lt;!&ndash;            android:exported="true"&ndash;&gt;-->
+<!--&lt;!&ndash;            android:hardwareAccelerated="true"&ndash;&gt;-->
+<!--&lt;!&ndash;            android:launchMode="singleTop"&ndash;&gt;-->
+<!--&lt;!&ndash;            android:taskAffinity=""&ndash;&gt;-->
+<!--&lt;!&ndash;            android:theme="@style/LaunchTheme"&ndash;&gt;-->
+<!--&lt;!&ndash;            android:windowSoftInputMode="adjustResize">&ndash;&gt;-->
+<!--&lt;!&ndash;            <meta-data&ndash;&gt;-->
+<!--&lt;!&ndash;                android:name="io.flutter.embedding.android.NormalTheme"&ndash;&gt;-->
+<!--&lt;!&ndash;                android:resource="@style/NormalTheme" />&ndash;&gt;-->
+<!--&lt;!&ndash;            &lt;!&ndash; Launcher &ndash;&gt;&ndash;&gt;-->
+<!--&lt;!&ndash;            <intent-filter>&ndash;&gt;-->
+<!--&lt;!&ndash;                <action android:name="android.intent.action.MAIN" />&ndash;&gt;-->
+<!--&lt;!&ndash;                <category android:name="android.intent.category.LAUNCHER" />&ndash;&gt;-->
+<!--&lt;!&ndash;            </intent-filter>&ndash;&gt;-->
+<!--&lt;!&ndash;            &lt;!&ndash; ✅ SINGLE App Links filter - handles ALL your URLs &ndash;&gt;&ndash;&gt;-->
+<!--&lt;!&ndash;            &lt;!&ndash; ✅ CRITICAL: Flutter deep linking opt-in (pre-3.27) &ndash;&gt;&ndash;&gt;-->
+<!--&lt;!&ndash;            <meta-data&ndash;&gt;-->
+<!--&lt;!&ndash;                android:name="flutter_deeplinking_enabled"&ndash;&gt;-->
+<!--&lt;!&ndash;                android:value="false" />&ndash;&gt;-->
+
+<!--&lt;!&ndash;            <intent-filter android:autoVerify="true">&ndash;&gt;-->
+<!--&lt;!&ndash;                <action android:name="android.intent.action.VIEW" />&ndash;&gt;-->
+
+<!--&lt;!&ndash;                <category android:name="android.intent.category.DEFAULT" />&ndash;&gt;-->
+<!--&lt;!&ndash;                <category android:name="android.intent.category.BROWSABLE" />&ndash;&gt;-->
+
+<!--&lt;!&ndash;                <data android:scheme="https" />&ndash;&gt;-->
+<!--&lt;!&ndash;                <data android:host="idx.asteron.tech" />&ndash;&gt;-->
+<!--&lt;!&ndash;                <data android:pathPattern="/invite*" />&ndash;&gt;-->
+<!--&lt;!&ndash;            </intent-filter>&ndash;&gt;-->
+<!--&lt;!&ndash;            <intent-filter android:autoVerify="true">&ndash;&gt;-->
+<!--&lt;!&ndash;                <action android:name="android.intent.action.VIEW" />&ndash;&gt;-->
+
+<!--&lt;!&ndash;                <category android:name="android.intent.category.DEFAULT" />&ndash;&gt;-->
+<!--&lt;!&ndash;                <category android:name="android.intent.category.BROWSABLE" />&ndash;&gt;-->
+
+<!--&lt;!&ndash;                <data android:scheme="https" />&ndash;&gt;-->
+<!--&lt;!&ndash;                <data android:host="idx.asteron.tech" />&ndash;&gt;-->
+<!--&lt;!&ndash;                <data android:pathPrefix="/register" />&ndash;&gt;-->
+<!--&lt;!&ndash;            </intent-filter>&ndash;&gt;-->
+<!--&lt;!&ndash;            <intent-filter android:autoVerify="true">&ndash;&gt;-->
+<!--&lt;!&ndash;                <action android:name="android.intent.action.VIEW" />&ndash;&gt;-->
+
+<!--&lt;!&ndash;                <category android:name="android.intent.category.DEFAULT" />&ndash;&gt;-->
+<!--&lt;!&ndash;                <category android:name="android.intent.category.BROWSABLE" />&ndash;&gt;-->
+
+<!--&lt;!&ndash;                <data android:scheme="https" />&ndash;&gt;-->
+<!--&lt;!&ndash;                <data android:host="idx.asteron.tech" />&ndash;&gt;-->
+<!--&lt;!&ndash;                <data android:pathPrefix="/property" />&ndash;&gt;-->
+<!--&lt;!&ndash;            </intent-filter>&ndash;&gt;-->
+
+
+<!--&lt;!&ndash;            <intent-filter android:autoVerify="true">&ndash;&gt;-->
+<!--&lt;!&ndash;                <action android:name="android.intent.action.VIEW" />&ndash;&gt;-->
+
+<!--&lt;!&ndash;                <category android:name="android.intent.category.DEFAULT" />&ndash;&gt;-->
+<!--&lt;!&ndash;                <category android:name="android.intent.category.BROWSABLE" />&ndash;&gt;-->
+
+<!--&lt;!&ndash;                <data android:scheme="https" />&ndash;&gt;-->
+<!--&lt;!&ndash;                <data android:host="idx.asteron.tech" />&ndash;&gt;-->
+<!--&lt;!&ndash;                <data android:pathPrefix="/property*" />&ndash;&gt;-->
+<!--&lt;!&ndash;            </intent-filter>&ndash;&gt;-->
+<!--&lt;!&ndash;            <intent-filter android:autoVerify="true">&ndash;&gt;-->
+<!--&lt;!&ndash;                <action android:name="android.intent.action.VIEW" />&ndash;&gt;-->
+
+<!--&lt;!&ndash;                <category android:name="android.intent.category.DEFAULT" />&ndash;&gt;-->
+<!--&lt;!&ndash;                <category android:name="android.intent.category.BROWSABLE" />&ndash;&gt;-->
+
+<!--&lt;!&ndash;                <data android:scheme="https" />&ndash;&gt;-->
+<!--&lt;!&ndash;                <data android:host="idx.admin.asteron.tech" />&ndash;&gt;-->
+<!--&lt;!&ndash;                <data android:pathPattern="/invite*" />&ndash;&gt;-->
+<!--&lt;!&ndash;            </intent-filter>&ndash;&gt;-->
+<!--&lt;!&ndash;            <intent-filter android:autoVerify="true">&ndash;&gt;-->
+<!--&lt;!&ndash;                <action android:name="android.intent.action.VIEW" />&ndash;&gt;-->
+
+<!--&lt;!&ndash;                <category android:name="android.intent.category.DEFAULT" />&ndash;&gt;-->
+<!--&lt;!&ndash;                <category android:name="android.intent.category.BROWSABLE" />&ndash;&gt;-->
+
+<!--&lt;!&ndash;                <data android:scheme="https" />&ndash;&gt;-->
+<!--&lt;!&ndash;                <data android:host="idx.admin.asteron.tech" />&ndash;&gt;-->
+<!--&lt;!&ndash;                <data android:pathPrefix="/register" />&ndash;&gt;-->
+<!--&lt;!&ndash;            </intent-filter>&ndash;&gt;-->
+<!--&lt;!&ndash;            <intent-filter android:autoVerify="true">&ndash;&gt;-->
+<!--&lt;!&ndash;                <action android:name="android.intent.action.VIEW" />&ndash;&gt;-->
+
+<!--&lt;!&ndash;                <category android:name="android.intent.category.DEFAULT" />&ndash;&gt;-->
+<!--&lt;!&ndash;                <category android:name="android.intent.category.BROWSABLE" />&ndash;&gt;-->
+
+<!--&lt;!&ndash;                <data android:scheme="https" />&ndash;&gt;-->
+<!--&lt;!&ndash;                <data android:host="idx.admin.asteron.tech" />&ndash;&gt;-->
+<!--&lt;!&ndash;                <data android:pathPrefix="/property" />&ndash;&gt;-->
+<!--&lt;!&ndash;            </intent-filter>&ndash;&gt;-->
+<!--&lt;!&ndash;            <intent-filter android:autoVerify="true">&ndash;&gt;-->
+<!--&lt;!&ndash;                <action android:name="android.intent.action.VIEW" />&ndash;&gt;-->
+
+<!--&lt;!&ndash;                <category android:name="android.intent.category.DEFAULT" />&ndash;&gt;-->
+<!--&lt;!&ndash;                <category android:name="android.intent.category.BROWSABLE" />&ndash;&gt;-->
+
+<!--&lt;!&ndash;                <data android:scheme="https" />&ndash;&gt;-->
+<!--&lt;!&ndash;                <data android:host="*.asteron.tech" />&ndash;&gt;-->
+<!--&lt;!&ndash;                <data android:pathPattern="/invite*" />&ndash;&gt;-->
+<!--&lt;!&ndash;            </intent-filter>&ndash;&gt;-->
+<!--&lt;!&ndash;            <intent-filter android:autoVerify="true">&ndash;&gt;-->
+<!--&lt;!&ndash;                <action android:name="android.intent.action.VIEW" />&ndash;&gt;-->
+
+<!--&lt;!&ndash;                <category android:name="android.intent.category.DEFAULT" />&ndash;&gt;-->
+<!--&lt;!&ndash;                <category android:name="android.intent.category.BROWSABLE" />&ndash;&gt;-->
+
+<!--&lt;!&ndash;                <data android:scheme="https" />&ndash;&gt;-->
+<!--&lt;!&ndash;                <data android:host="*.asteron.tech" />&ndash;&gt;-->
+<!--&lt;!&ndash;                <data android:pathPrefix="/register" />&ndash;&gt;-->
+<!--&lt;!&ndash;            </intent-filter>&ndash;&gt;-->
+<!--&lt;!&ndash;            <intent-filter android:autoVerify="true">&ndash;&gt;-->
+<!--&lt;!&ndash;                <action android:name="android.intent.action.VIEW" />&ndash;&gt;-->
+
+<!--&lt;!&ndash;                <category android:name="android.intent.category.DEFAULT" />&ndash;&gt;-->
+<!--&lt;!&ndash;                <category android:name="android.intent.category.BROWSABLE" />&ndash;&gt;-->
+
+<!--&lt;!&ndash;                <data android:scheme="https" />&ndash;&gt;-->
+<!--&lt;!&ndash;                <data android:host="*.asteron.tech" />&ndash;&gt;-->
+<!--&lt;!&ndash;                <data android:pathPrefix="/property" />&ndash;&gt;-->
+<!--&lt;!&ndash;            </intent-filter>&ndash;&gt;-->
+<!--&lt;!&ndash;        </activity>&ndash;&gt;-->
+
+<!--&lt;!&ndash;        &lt;!&ndash; Sign in with Apple callback activity &ndash;&gt;&ndash;&gt;-->
+<!--&lt;!&ndash;        <activity&ndash;&gt;-->
+<!--&lt;!&ndash;            android:name="com.aboutyou.dart_packages.sign_in_with_apple.SignInWithAppleCallback"&ndash;&gt;-->
+<!--&lt;!&ndash;            android:exported="true">&ndash;&gt;-->
+<!--&lt;!&ndash;            <intent-filter>&ndash;&gt;-->
+<!--&lt;!&ndash;                <action android:name="android.intent.action.VIEW" />&ndash;&gt;-->
+
+<!--&lt;!&ndash;                <category android:name="android.intent.category.DEFAULT" />&ndash;&gt;-->
+<!--&lt;!&ndash;                <category android:name="android.intent.category.BROWSABLE" />&ndash;&gt;-->
+
+<!--&lt;!&ndash;                <data android:scheme="signinwithapple" />&ndash;&gt;-->
+<!--&lt;!&ndash;                <data android:path="callback" />&ndash;&gt;-->
+<!--&lt;!&ndash;            </intent-filter>&ndash;&gt;-->
+<!--&lt;!&ndash;        </activity>&ndash;&gt;-->
+<!--&lt;!&ndash;        &lt;!&ndash;firebase channel&ndash;&gt;&ndash;&gt;-->
+<!--&lt;!&ndash;        <meta-data&ndash;&gt;-->
+<!--&lt;!&ndash;            android:name="com.google.firebase.messaging.default_notification_channel_id"&ndash;&gt;-->
+<!--&lt;!&ndash;            android:value="high_importance_channel" />&ndash;&gt;-->
+<!--&lt;!&ndash;        &lt;!&ndash; Firebase Messaging Service &ndash;&gt;&ndash;&gt;-->
+<!--&lt;!&ndash;        <service&ndash;&gt;-->
+<!--&lt;!&ndash;            android:name="com.google.firebase.messaging.FirebaseMessagingService"&ndash;&gt;-->
+<!--&lt;!&ndash;            android:exported="false">&ndash;&gt;-->
+<!--&lt;!&ndash;            <intent-filter>&ndash;&gt;-->
+<!--&lt;!&ndash;                <action android:name="com.google.firebase.MESSAGING_EVENT" />&ndash;&gt;-->
+<!--&lt;!&ndash;            </intent-filter>&ndash;&gt;-->
+<!--&lt;!&ndash;        </service>&ndash;&gt;-->
+<!--&lt;!&ndash;        &lt;!&ndash; Flutter embedding meta-data &ndash;&gt;&ndash;&gt;-->
+<!--&lt;!&ndash;        <meta-data&ndash;&gt;-->
+<!--&lt;!&ndash;            android:name="flutterEmbedding"&ndash;&gt;-->
+<!--&lt;!&ndash;            android:value="2" />&ndash;&gt;-->
+<!--&lt;!&ndash;        &lt;!&ndash; Google Maps API Key &ndash;&gt;&ndash;&gt;-->
+<!--&lt;!&ndash;        <meta-data&ndash;&gt;-->
+<!--&lt;!&ndash;            android:name="com.google.android.geo.API_KEY"&ndash;&gt;-->
+<!--&lt;!&ndash;            android:value="AIzaSyB8ZHl4FcfF8Zp0DlloUcOYky1ac58-j_Q" />&ndash;&gt;-->
+<!--&lt;!&ndash;    </application>&ndash;&gt;-->
+
+<!--&lt;!&ndash;    &lt;!&ndash; Package visibility queries &ndash;&gt;&ndash;&gt;-->
+<!--&lt;!&ndash;    &lt;!&ndash; Package visibility queries &ndash;&gt;&ndash;&gt;-->
+<!--&lt;!&ndash;    <queries>&ndash;&gt;-->
+
+<!--&lt;!&ndash;        &lt;!&ndash; Existing PROCESS_TEXT query &ndash;&gt;&ndash;&gt;-->
+<!--&lt;!&ndash;        <intent>&ndash;&gt;-->
+<!--&lt;!&ndash;            <action android:name="android.intent.action.PROCESS_TEXT" />&ndash;&gt;-->
+<!--&lt;!&ndash;            <data android:mimeType="text/plain" />&ndash;&gt;-->
+<!--&lt;!&ndash;        </intent>&ndash;&gt;-->
+
+<!--&lt;!&ndash;        &lt;!&ndash; For HTTPS URLs (YouTube, general web links) &ndash;&gt;&ndash;&gt;-->
+<!--&lt;!&ndash;        <intent>&ndash;&gt;-->
+<!--&lt;!&ndash;            <action android:name="android.intent.action.VIEW" />&ndash;&gt;-->
+<!--&lt;!&ndash;            <category android:name="android.intent.category.BROWSABLE" />&ndash;&gt;-->
+<!--&lt;!&ndash;            <data android:scheme="https" />&ndash;&gt;-->
+<!--&lt;!&ndash;        </intent>&ndash;&gt;-->
+
+<!--&lt;!&ndash;        &lt;!&ndash; For HTTP URLs (if needed) &ndash;&gt;&ndash;&gt;-->
+<!--&lt;!&ndash;        <intent>&ndash;&gt;-->
+<!--&lt;!&ndash;            <action android:name="android.intent.action.VIEW" />&ndash;&gt;-->
+<!--&lt;!&ndash;            <category android:name="android.intent.category.BROWSABLE" />&ndash;&gt;-->
+<!--&lt;!&ndash;            <data android:scheme="http" />&ndash;&gt;-->
+<!--&lt;!&ndash;        </intent>&ndash;&gt;-->
+<!--&lt;!&ndash;        &lt;!&ndash; ✅ APCHECK SPECIFIC PACKAGES - Add apps you want to check &ndash;&gt;&ndash;&gt;-->
+<!--&lt;!&ndash;        &lt;!&ndash; Google Maps &ndash;&gt;&ndash;&gt;-->
+<!--&lt;!&ndash;        <package android:name="com.google.android.apps.maps" />&ndash;&gt;-->
+
+<!--&lt;!&ndash;        &lt;!&ndash; WhatsApp &ndash;&gt;&ndash;&gt;-->
+<!--&lt;!&ndash;        <package android:name="com.whatsapp" />&ndash;&gt;-->
+
+<!--&lt;!&ndash;        &lt;!&ndash; Common sharing apps &ndash;&gt;&ndash;&gt;-->
+<!--&lt;!&ndash;        <package android:name="com.facebook.katana" />&ndash;&gt;-->
+<!--&lt;!&ndash;        <package android:name="com.instagram.android" />&ndash;&gt;-->
+<!--&lt;!&ndash;        <package android:name="com.twitter.android" />&ndash;&gt;-->
+<!--&lt;!&ndash;        <package android:name="com.snapchat.android" />&ndash;&gt;-->
+
+<!--&lt;!&ndash;        &lt;!&ndash; Email clients &ndash;&gt;&ndash;&gt;-->
+<!--&lt;!&ndash;        <package android:name="com.google.android.gm" />&ndash;&gt;-->
+<!--&lt;!&ndash;        <package android:name="com.android.email" />&ndash;&gt;-->
+<!--&lt;!&ndash;    </queries>&ndash;&gt;-->
+
+<!--&lt;!&ndash;</manifest>&ndash;&gt;-->
+<!--<manifest xmlns:android="http://schemas.android.com/apk/res/android"-->
+<!--    xmlns:tools="http://schemas.android.com/tools"-->
+<!--    package="com.idxClient">-->
+<!--    &lt;!&ndash; ✅ UNIQUE Permissions - NO DUPLICATES &ndash;&gt;-->
+<!--        <uses-permission android:name="android.permission.INTERNET" />-->
+
+
+<!--        &lt;!&ndash; ✅ IMAGE_PICKER VIDEO PERMISSIONS &ndash;&gt;-->
+
+
+<!--        &lt;!&ndash; ✅ VIDEO PICKER PERMISSIONS &ndash;&gt;-->
+<!--        <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />-->
+<!--        <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />-->
+<!--        <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />-->
+<!--        <uses-permission android:name="android.permission.CAMERA" />-->
+<!--        <uses-permission android:name="android.permission.RECORD_AUDIO" />-->
+<!--        <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />-->
+
+<!--    <uses-permission android:name="android.permission.INTERNET" />-->
+<!--    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />-->
+<!--    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />-->
+<!--    <uses-permission android:name="android.permission.READ_CONTACTS" />-->
+<!--    <uses-permission android:name="android.permission.WRITE_CONTACTS" />-->
+<!--    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />-->
+<!--    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />-->
+<!--    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />-->
+<!--    <uses-permission android:name="android.permission.CAMERA" />-->
+<!--    <uses-permission android:name="android.permission.RECORD_AUDIO" />-->
+<!--    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />-->
+<!--    <uses-permission android:name="android.permission.READ_CONTACTS"/>-->
+<!--    <uses-permission android:name="android.permission.WRITE_CONTACTS"/>-->
+<!--    <uses-permission android:name="android.permission.RECORD_AUDIO"/>-->
+<!--    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30"/>-->
+<!--    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>-->
+<!--    &lt;!&ndash; Required for incoming call notifications in background/killed state &ndash;&gt;-->
+<!--    <uses-permission android:name="android.permission.WAKE_LOCK"/>-->
+<!--    <uses-permission android:name="android.permission.VIBRATE"/>-->
+<!--    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>-->
+<!--    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW"/>-->
+<!--    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>-->
+<!--    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>-->
+<!--    <uses-permission android:name="android.permission.MANAGE_OWN_CALLS"/>-->
+<!--    <uses-permission android:name="android.permission.READ_PHONE_STATE"/>-->
+<!--    <uses-permission android:name="android.permission.CALL_PHONE"/>-->
+<!--    <application-->
+<!--        android:label="IDX Client"-->
+<!--        android:name="${applicationName}"-->
+<!--        android:icon="@mipmap/ic_launcher"-->
+<!--        android:launchMode="singleInstance"-->
+<!--        tools:replace="android:label">-->
+<!--        <activity-->
+<!--            android:name=".MainActivity"-->
+<!--            android:exported="true"-->
+<!--            android:launchMode="singleInstance"-->
+<!--            android:taskAffinity=""-->
+<!--            android:theme="@style/LaunchTheme"-->
+<!--            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"-->
+<!--            android:hardwareAccelerated="true"-->
+<!--            android:windowSoftInputMode="adjustResize"-->
+<!--            android:showWhenLocked="true"-->
+<!--            android:turnScreenOn="true">-->
+
+<!--            <meta-data-->
+<!--                android:name="io.flutter.embedding.android.NormalTheme"-->
+<!--                android:resource="@style/NormalTheme" />-->
+
+<!--            &lt;!&ndash; Launcher Intent &ndash;&gt;-->
+<!--            <intent-filter>-->
+<!--                <action android:name="android.intent.action.MAIN" />-->
+<!--                <category android:name="android.intent.category.LAUNCHER" />-->
+<!--            </intent-filter>-->
+
+<!--            &lt;!&ndash; 🔥 MAIN DEEP LINK - CATCHES ALL PATHS &ndash;&gt;-->
+<!--            <intent-filter android:autoVerify="true">-->
+<!--                <action android:name="android.intent.action.VIEW" />-->
+<!--                <category android:name="android.intent.category.DEFAULT" />-->
+<!--                <category android:name="android.intent.category.BROWSABLE" />-->
+<!--                &lt;!&ndash; ✅ Matches ALL paths on idx.asteron.tech &ndash;&gt;-->
+<!--                <data android:scheme="https" android:host="idx.asteron.tech" />-->
+<!--            </intent-filter>-->
+
+<!--            &lt;!&ndash; 🔥 ADMIN DEEP LINK - CATCHES ALL PATHS &ndash;&gt;-->
+<!--            <intent-filter android:autoVerify="true">-->
+<!--                <action android:name="android.intent.action.VIEW" />-->
+<!--                <category android:name="android.intent.category.DEFAULT" />-->
+<!--                <category android:name="android.intent.category.BROWSABLE" />-->
+<!--                &lt;!&ndash; ✅ Matches ALL paths on idx.admin.asteron.tech &ndash;&gt;-->
+<!--                <data android:scheme="https" android:host="idx.admin.asteron.tech" />-->
+<!--            </intent-filter>-->
+
+<!--            &lt;!&ndash; 🔥 WILDCARD SUBDOMAINS &ndash;&gt;-->
+<!--            <intent-filter android:autoVerify="true">-->
+<!--                <action android:name="android.intent.action.VIEW" />-->
+<!--                <category android:name="android.intent.category.DEFAULT" />-->
+<!--                <category android:name="android.intent.category.BROWSABLE" />-->
+<!--                &lt;!&ndash; ✅ Matches ANY.asteron.tech &ndash;&gt;-->
+<!--                <data android:scheme="https" android:host="*.asteron.tech" />-->
+<!--            </intent-filter>-->
+<!--        </activity>-->
+
+<!--        &lt;!&ndash; Sign in with Apple &ndash;&gt;-->
+<!--        <activity-->
+<!--            android:name="com.aboutyou.dart_packages.sign_in_with_apple.SignInWithAppleCallback"-->
+<!--            android:exported="true">-->
+<!--            <intent-filter>-->
+<!--                <action android:name="android.intent.action.VIEW" />-->
+<!--                <category android:name="android.intent.category.DEFAULT" />-->
+<!--                <category android:name="android.intent.category.BROWSABLE" />-->
+<!--                <data android:scheme="signinwithapple" />-->
+<!--                <data android:path="callback" />-->
+<!--            </intent-filter>-->
+<!--        </activity>-->
+
+<!--        &lt;!&ndash; Firebase &ndash;&gt;-->
+<!--        <meta-data-->
+<!--            android:name="com.google.firebase.messaging.default_notification_channel_id"-->
+<!--            android:value="high_importance_channel" />-->
+<!--        <service-->
+<!--            android:name="com.google.firebase.messaging.FirebaseMessagingService"-->
+<!--            android:exported="false">-->
+<!--            <intent-filter>-->
+<!--                <action android:name="com.google.firebase.MESSAGING_EVENT" />-->
+<!--            </intent-filter>-->
+<!--        </service>-->
+
+<!--        &lt;!&ndash; Flutter & Google Maps &ndash;&gt;-->
+<!--        <meta-data android:name="flutterEmbedding" android:value="2" />-->
+<!--        &lt;!&ndash; Google Maps API Key &ndash;&gt;-->
+<!--        <meta-data android:name="com.google.android.geo.API_KEY"-->
+<!--            android:value="${GOOGLE_MAPS_API_KEY}"/>-->
+<!--    </application>-->
+
+<!--    &lt;!&ndash; ✅ Queries (unchanged) &ndash;&gt;-->
+<!--    <queries>-->
+<!--        <intent>-->
+<!--            <action android:name="android.intent.action.PROCESS_TEXT" />-->
+<!--            <data android:mimeType="text/plain" />-->
+<!--        </intent>-->
+<!--        <intent>-->
+<!--            <action android:name="android.intent.action.VIEW" />-->
+<!--            <category android:name="android.intent.category.BROWSABLE" />-->
+<!--            <data android:scheme="https" />-->
+<!--        </intent>-->
+<!--        <intent>-->
+<!--            <action android:name="android.intent.action.VIEW" />-->
+<!--            <category android:name="android.intent.category.BROWSABLE" />-->
+<!--            <data android:scheme="http" />-->
+<!--        </intent>-->
+<!--        <package android:name="com.google.android.apps.maps" />-->
+<!--        <package android:name="com.whatsapp" />-->
+<!--        <package android:name="com.facebook.katana" />-->
+<!--        <package android:name="com.instagram.android" />-->
+<!--        <package android:name="com.twitter.android" />-->
+<!--        <package android:name="com.snapchat.android" />-->
+<!--        <package android:name="com.google.android.gm" />-->
+<!--        <package android:name="com.android.email" />-->
+<!--    </queries>-->
+<!--</manifest>-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    package="com.idxClient">
+    <!-- Permissions OUTSIDE <application> -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <uses-permission android:name="android.permission.WRITE_CONTACTS" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission
+        android:name="android.permission.BLUETOOTH"
+        android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+
+    <!-- Required for incoming call notifications in background/killed state -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_PHONE_CALL" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.MANAGE_OWN_CALLS" />
+    <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+    <uses-permission android:name="android.permission.CALL_PHONE" />
+    <!-- Call permissions — required for incoming call UI on lock screen -->
+
+
+    <uses-permission android:name="android.permission.DISABLE_KEYGUARD" />
+
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+    <!-- Reminder alarm: exact scheduling + foreground media playback. -->
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
+    <application
+        android:name="${applicationName}"
+        android:icon="@mipmap/ic_launcher"
+        android:label="IDX Client"
+        tools:replace="android:label">
+
+        <activity
+            android:name=".MainActivity"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+            android:exported="true"
+            android:hardwareAccelerated="true"
+            android:launchMode="singleInstance"
+            android:showWhenLocked="true"
+            android:taskAffinity=""
+            android:theme="@style/LaunchTheme"
+            android:turnScreenOn="true"
+            android:windowSoftInputMode="adjustResize">
+            <meta-data
+                android:name="io.flutter.embedding.android.NormalTheme"
+                android:resource="@style/NormalTheme" />
+            <!-- Launcher -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- App Link sample -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:host="*.asteron.tech"
+                    android:pathPrefix="/invite"
+                    android:scheme="https" />
+            </intent-filter>
+
+            <!-- For main domain -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:host="idx.asteron.tech"
+                    android:pathPrefix="/invite"
+                    android:scheme="https" />
+            </intent-filter>
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:host="idx.admin.asteron.tech"
+                    android:pathPrefix="/propertyDetail"
+                    android:scheme="https" />
+            </intent-filter>
+
+            <!-- For known subdomains like idx.admin.asteron.tech -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:host="idx.admin.asteron.tech"
+                    android:pathPrefix="/invite"
+                    android:scheme="https" />
+            </intent-filter>
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data
+                    android:host="idx.admin.asteron.tech"
+                    android:pathPrefix="/propertyDetail"
+                    android:scheme="https" />
+            </intent-filter>
+
+
+        </activity>
+
+        <!-- Sign in with Apple callback activity -->
+        <activity
+            android:name="com.aboutyou.dart_packages.sign_in_with_apple.SignInWithAppleCallback"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+
+                <data android:scheme="signinwithapple" />
+                <data android:path="callback" />
+            </intent-filter>
+        </activity>
+
+        <!-- flutter_callkit_incoming: ConnectionService for background/killed call UI -->
+        <service
+            android:name="com.hiennv.flutter_callkit_incoming.telecom.TelecomConnectionService"
+            android:exported="true"
+            android:permission="android.permission.BIND_TELECOM_CONNECTION_SERVICE">
+            <intent-filter>
+                <action android:name="android.telecom.ConnectionService" />
+            </intent-filter>
+        </service>
+
+
+        <!-- Default FCM notification channel -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="high_importance_channel" />
+
+        <!-- Flutter embedding meta-data -->
+        <meta-data
+            android:name="flutterEmbedding"
+            android:value="2" />
+        <!-- Google Maps API Key -->
+        <meta-data
+            android:name="com.google.android.geo.API_KEY"
+            android:value="${GOOGLE_MAPS_API_KEY}" />
+    </application>
+
+    <!-- Package visibility queries -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.PROCESS_TEXT" />
+            <data android:mimeType="text/plain" />
+        </intent>
+    </queries>
+</manifest>

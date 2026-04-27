@@ -1,0 +1,10 @@
+// Auto-generated from .env — do NOT edit by hand.
+// Regenerated on every build by ios/scripts/generate-env-xcconfig.sh.
+GOOGLE_MAPS_API_KEY = AIzaSyB8ZHl4FcfF8Zp0DlloUcOYky1ac58-j_Q
+FACEBOOK_APP_ID = 717500900631554
+FACEBOOK_CLIENT_TOKEN = 90f8306617173e69b52cd1d13001bdfa
+GOOGLE_CLIENT_ID = 309086471220-4p7djv9b8d6dh1d35n6ce5gnrr7146oq.apps.googleusercontent.com
+GOOGLE_REVERSED_CLIENT_ID = com.googleusercontent.apps.309086471220-4p7djv9b8d6dh1d35n6ce5gnrr7146oq
+API_BASE_UR = https:/$()/api-idx.asteron.tech/
+APPLE_CLIENT_ID = com.idxclient.login
+APPLE_KEY_ID = G28JKC92L6

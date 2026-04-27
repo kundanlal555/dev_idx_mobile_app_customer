@@ -1,0 +1,12 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(git checkout:*)",
+      "Bash(grep -r \"hangUp\\\\|dispose\\\\|close\\\\|destroy\" ~/.pub-cache/hosted/pub.dev/jitsi_meet_flutter_sdk-*/lib/)",
+      "Bash(ls /Users/lakshit/Documents/idx_mobile_app_customer/assets/phone_to_phone*)",
+      "WebFetch(domain:pub.dev)",
+      "Bash(git -C /Users/lakshit/Documents/idx_mobile_app_customer status --short)",
+      "Bash(git -C /Users/lakshit/Documents/idx_mobile_app_customer log --oneline -3)"
+    ]
+  }
+}

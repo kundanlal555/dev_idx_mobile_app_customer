@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CLIENT_ID</key>
+	<string>309086471220-4p7djv9b8d6dh1d35n6ce5gnrr7146oq.apps.googleusercontent.com</string>
+	<key>REVERSED_CLIENT_ID</key>
+	<string>com.googleusercontent.apps.309086471220-4p7djv9b8d6dh1d35n6ce5gnrr7146oq</string>
+	<key>ANDROID_CLIENT_ID</key>
+	<string>309086471220-h14pue4mr0gnr8jpfm07dkle7d60lldd.apps.googleusercontent.com</string>
+	<key>API_KEY</key>
+	<string>AIzaSyAIHfb35bvGcQz2_hWvNvnIenpn53amuP0</string>
+	<key>GCM_SENDER_ID</key>
+	<string>309086471220</string>
+	<key>PLIST_VERSION</key>
+	<string>1</string>
+	<key>BUNDLE_ID</key>
+	<string>com.idxClient</string>
+	<key>PROJECT_ID</key>
+	<string>idx-project-8af84</string>
+	<key>STORAGE_BUCKET</key>
+	<string>idx-project-8af84.firebasestorage.app</string>
+	<key>IS_ADS_ENABLED</key>
+	<false></false>
+	<key>IS_ANALYTICS_ENABLED</key>
+	<false></false>
+	<key>IS_APPINVITE_ENABLED</key>
+	<true></true>
+	<key>IS_GCM_ENABLED</key>
+	<true></true>
+	<key>IS_SIGNIN_ENABLED</key>
+	<true></true>
+	<key>GOOGLE_APP_ID</key>
+	<string>1:309086471220:ios:e97236e762bcdb51077661</string>
+</dict>
+</plist>

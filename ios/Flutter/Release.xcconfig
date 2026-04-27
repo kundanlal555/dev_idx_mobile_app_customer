@@ -1,0 +1,5 @@
+#include? "Pods/Target Support Files/Pods-Runner/Pods-Runner.release.xcconfig"
+#include "Generated.xcconfig"
+// Auto-generated from repo-root `.env` by ios/scripts/generate-env-xcconfig.sh.
+// The `?` tolerates absence (first build before the build-phase runs once).
+#include? "GeneratedEnv.xcconfig"
