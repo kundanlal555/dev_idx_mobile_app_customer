@@ -1402,6 +1402,7 @@
 //   }
 // }
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -1444,6 +1445,24 @@ class CallNotificationService with WidgetsBindingObserver {
   static bool _suppressDecline = false;
   static int? _lastAcceptedCallId; // ✅ FIXED: was missing
   bool _isInitialized = false;
+
+  /// After [endAllCalls] (server / programmatic), plugin + native can both
+  /// report "decline"; skip duplicate [call:decline] to the socket in that window.
+  static DateTime? _blockDeclineToSocketUntil;
+
+  static bool _isWithinDeclineToSocketBlock() {
+    if (_blockDeclineToSocketUntil == null) return false;
+    if (DateTime.now().isAfter(_blockDeclineToSocketUntil!)) {
+      _blockDeclineToSocketUntil = null;
+      return false;
+    }
+    return true;
+  }
+
+  /// Dedup: Phone Recents tap can both persist `pending_tap_back` (consumed on
+  /// resume) and emit [Event.actionCallStart] — avoid double [CallHelper.startCall].
+  static DateTime? _lastRecentsStartDialAt;
+  static int? _lastRecentsStartUserId;
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
@@ -1560,9 +1579,17 @@ class CallNotificationService with WidgetsBindingObserver {
             final args = call.arguments as Map? ?? {};
             final callId =
                 int.tryParse(args['call_id']?.toString() ?? '0') ?? 0;
+            if (_isWithinDeclineToSocketBlock() || _suppressDecline) {
+              debugPrint(
+                '📞 Native CallKit Decline — skipped (programmatic endAllCalls; '
+                'not user decline) callId=$callId',
+              );
+              if (_suppressDecline) {
+                _suppressDecline = false;
+              }
+              return;
+            }
             debugPrint('📞 Native CallKit Decline — callId=$callId');
-            // Native decline is always user-initiated — never suppress it.
-            _suppressDecline = false;
             if (callId > 0) {
               SocketService.instance.callDecline(callId: callId);
             }
@@ -1666,16 +1693,20 @@ class CallNotificationService with WidgetsBindingObserver {
     debugPrint('📞 Event: ${event.event}');
     switch (event.event) {
       case Event.actionCallIncoming:
-        debugPrint('📞 Incoming call displayed KL');
-
+        debugPrint(
+          '📲 [CALLKIT_LAUNCH] flutter | onEvent | actionCallIncoming (plugin reported incoming UI) | body=${event.body}',
+        );
         break;
 
       case Event.actionCallStart:
-        debugPrint('📞 Outgoing call started');
-        // // Fired when user taps a Phone Recents entry and AppDelegate calls
-        // // plugin.startCall(...). We extract caller_id from the handle
-        // // ("caller_<id>@idx.call") and initiate the outgoing call.
-        // _handleRecentsStartCall(event);
+        debugPrint(
+          '📲 [CALLKIT_LAUNCH] flutter | onEvent | actionCallStart (outgoing / Recents) | body=${event.body}',
+        );
+        // Fired when user taps a Phone Recents entry; native side reports via
+        // plugin.startCall. iOS only — same path as _consumePendingTapBack.
+        if (Platform.isIOS) {
+          unawaited(_handleRecentsStartCall(event));
+        }
         break;
       case Event.actionCallAccept:
         _suppressDecline = true;
@@ -1711,10 +1742,7 @@ class CallNotificationService with WidgetsBindingObserver {
         );
         break;
       case Event.actionCallCallback:
-        _handleCallback(event);
-        break;
-        // case Event.actionCallCallback:
-        //   _handleCustomAction(event);
+        unawaited(_handleCallback(event));
         break;
       default:
         debugPrint('📞 Unhandled: ${event.event}');
@@ -1927,6 +1955,10 @@ class CallNotificationService with WidgetsBindingObserver {
   }
 
   void _handleDecline(CallEvent event) {
+    if (_isWithinDeclineToSocketBlock()) {
+      debugPrint('📞 _handleDecline: skip (teardown block after server end)');
+      return;
+    }
     if (_suppressDecline) {
       _suppressDecline = false;
       return;
@@ -1939,6 +1971,9 @@ class CallNotificationService with WidgetsBindingObserver {
       return;
     }
     if (callId > 0) {
+      unawaited(
+        markIosCallEndedForLateVoip(<String, dynamic>{'call_id': callId}),
+      );
       SocketService.instance.callDecline(callId: callId);
     }
   }
@@ -2065,11 +2100,14 @@ class CallNotificationService with WidgetsBindingObserver {
 
       // Synthesize a CallEvent matching the plugin's ACTION_CALL_START body
       // so _handleRecentsStartCall treats it identically to the live event.
-      final synthetic = CallEvent({
+      final rawExtra = pending['extra'];
+      final syntheticBody = <String, dynamic>{
         'handle': handle,
         'nameCaller': nameCaller,
         'type': type,
-      }, Event.actionCallStart);
+        if (rawExtra is Map) 'extra': rawExtra,
+      };
+      final synthetic = CallEvent(syntheticBody, Event.actionCallStart);
       await channel.invokeMethod('clearPendingTapBack');
       _handleRecentsStartCall(synthetic);
     } catch (e) {
@@ -2191,13 +2229,24 @@ class CallNotificationService with WidgetsBindingObserver {
         '📞 Recents tap: handle=$handle, name=$nameCaller, audioOnly=$audioOnly',
       );
 
-      // Extract caller_id from "caller_<id>@idx.call"
+      // Prefer digits-only handle (phoneNumber); legacy: caller_<id>@idx.call
       int? callerId;
-      if (handle.startsWith('caller_') && handle.endsWith('@idx.call')) {
+      if (RegExp(r'^\d+$').hasMatch(handle) && handle.isNotEmpty) {
+        callerId = int.tryParse(handle);
+      } else if (handle.startsWith('caller_') && handle.endsWith('@idx.call')) {
         final idStr = handle
             .replaceFirst('caller_', '')
             .replaceFirst('@idx.call', '');
         callerId = int.tryParse(idStr);
+      }
+
+      // Fallback: plugin ACTION_CALL_START body includes [extra] from native
+      // (AppDelegate sets caller_id when user taps Phone → Recents).
+      if (callerId == null || callerId <= 0) {
+        final rawExtra = body['extra'];
+        if (rawExtra is Map) {
+          callerId = int.tryParse(rawExtra['caller_id']?.toString() ?? '');
+        }
       }
 
       if (callerId == null || callerId <= 0) {
@@ -2238,6 +2287,41 @@ class CallNotificationService with WidgetsBindingObserver {
         });
         return;
       }
+
+      // [Event.actionCallStart] is for *outgoing* (Recents / tap-back). In rare
+      // plugin+CallKit races it can still fire while an *incoming* is ringing
+      // to the same peer. Starting [CallHelper.startCall] then duplicates the
+      // session; the server often ends/declines the original incoming.
+      try {
+        final vc = Provider.of<VideoCallController>(ctx, listen: false);
+        if (vc.isIncoming == true &&
+            vc.otherUserId == callerId &&
+            (vc.status == CallStatus.ringing ||
+                vc.status == CallStatus.connecting)) {
+          debugPrint(
+            '📞 Recents start skipped — incoming already active to user '
+            '$callerId (ignoring spurious ACTION_CALL_START)',
+          );
+          return;
+        }
+      } catch (e) {
+        debugPrint('📞 Recents tap: incoming-active check: $e');
+      }
+
+      // Dedup only once we are about to dial: placing this before context
+      // (or before CallHelper) breaks the 500ms retry — the retry would be
+      // incorrectly suppressed as a "duplicate" within 2s.
+      final now = DateTime.now();
+      if (CallNotificationService._lastRecentsStartUserId == callerId &&
+          CallNotificationService._lastRecentsStartDialAt != null &&
+          now.difference(CallNotificationService._lastRecentsStartDialAt!) <
+              const Duration(seconds: 2)) {
+        debugPrint('📞 Recents tap: dedup within 2s for user $callerId');
+        return;
+      }
+      CallNotificationService._lastRecentsStartUserId = callerId;
+      CallNotificationService._lastRecentsStartDialAt = now;
+
       CallHelper.startCall(
         context: ctx,
         chatId: chatId,
@@ -2277,7 +2361,9 @@ class CallNotificationService with WidgetsBindingObserver {
     // them) — parse handle "caller_<id>@idx.call" shape.
     if (callerId == null || callerId <= 0) {
       final handle = event.body?['handle']?.toString() ?? '';
-      if (handle.startsWith('caller_') && handle.endsWith('@idx.call')) {
+      if (RegExp(r'^\d+$').hasMatch(handle) && handle.isNotEmpty) {
+        callerId = int.tryParse(handle);
+      } else if (handle.startsWith('caller_') && handle.endsWith('@idx.call')) {
         final idStr = handle
             .replaceFirst('caller_', '')
             .replaceFirst('@idx.call', '');
@@ -2395,6 +2481,10 @@ class CallNotificationService with WidgetsBindingObserver {
     int? chatId,
     int? callerId,
   }) async {
+    debugPrint(
+      '📲 [CALLKIT_LAUNCH] flutter | showIncomingCallNotification | '
+      'callId=$callId callerId=$callerId name=$callerName',
+    );
     _suppressDecline = false;
     _lastAcceptedCallId = null; // reset for new incoming call
 
@@ -2441,28 +2531,27 @@ class CallNotificationService with WidgetsBindingObserver {
       },
       appName: 'IDX Client',
       avatar: callerAvatar?.startsWith('http') == true ? callerAvatar : null,
-      // Use email handle — iOS preserves this across Phone Recents taps
-      // (unlike generic handles which get anonymized). localizedCallerName
-      // (set via nameCaller below) still shows the user's name in Recents.
-      handle: 'caller_${callerId ?? 0}@idx.call',
-      // normalHandle = 1 disables the plugin's AES-encryption of the handle.
-      // Without it the plugin JSON-encodes `{nameCaller, handle, extras}`
-      // and AES-encrypts it into a base64 blob that becomes CXHandle.value
-      // — iOS then logs *that* blob into Phone Recents ("MWRlMjE4NjA3N…").
-      // With 1, the raw email-shaped handle is used directly, keeping
-      // Recents clean and tap-back caller_id extraction working.
+      // Digits + phoneNumber: enables the system call action in Phone →
+      // Recents. URI/generic handles are often not treated as redialable.
+      handle: '${callerId ?? 0}',
+      // normalHandle = 1: no AES blob in CXHandle (Recents stay readable).
       normalHandle: 1,
       type: callType == "audio" ? 0 : 1,
       duration: 40000,
       textAccept: 'Accept',
       textDecline: 'Decline',
 
-      // missedCallNotification: NotificationParams(
-      //   showNotification: true,
-      //   isShowCallback: true,
-      //   subtitle: 'Missed call from $callerName',
-      //   callbackText: 'Call back',
-      // ),
+      // iOS: missed-call banner with "Call back" — fires
+      // [Event.actionCallCallback] → [_handleCallback] → [CallHelper.startCall].
+      missedCallNotification:
+          Platform.isIOS
+              ? NotificationParams(
+                showNotification: true,
+                isShowCallback: true,
+                subtitle: 'Missed call from $callerName',
+                callbackText: 'Call back',
+              )
+              : null,
       extra: {
         'call_id': callId.toString(),
         'room_name': roomName,
@@ -2483,7 +2572,7 @@ class CallNotificationService with WidgetsBindingObserver {
       ),
       ios: IOSParams(
         iconName: 'CallKitLogo',
-        handleType: 'generic',
+        handleType: 'number',
 
         supportsVideo: true,
         maximumCallGroups: 1,
@@ -2512,8 +2601,14 @@ class CallNotificationService with WidgetsBindingObserver {
     );
 
     try {
+      debugPrint(
+        '📲 [CALLKIT_LAUNCH] flutter | invoking FlutterCallkitIncoming.showCallkitIncoming | '
+        'callId=$callId uuid=${_callIdToUuid(callId)}',
+      );
       await FlutterCallkitIncoming.showCallkitIncoming(params);
-      debugPrint('📞 Call shown: $callId');
+      debugPrint(
+        '📲 [CALLKIT_LAUNCH] flutter | showCallkitIncoming completed | callId=$callId',
+      );
     } catch (e) {
       debugPrint('📞 Show error: $e');
     }
@@ -2561,6 +2656,7 @@ class CallNotificationService with WidgetsBindingObserver {
   /// stale suppress from swallowing the next call's decline.
   static void resetSuppressDecline() {
     _suppressDecline = false;
+    _blockDeclineToSocketUntil = null;
     // Do NOT clear _lastAcceptedCallId here — it must persist to block
     // duplicate accepts. On iOS, both native onCallKitAccept AND Flutter
     // Event.actionCallAccept fire for the same call. The first one calls
@@ -2595,6 +2691,7 @@ class CallNotificationService with WidgetsBindingObserver {
   /// End a single CallKit session derived from [callId] (plugin-visible UUID).
   static Future<void> endCallByCallId(int callId) async {
     if (callId <= 0) return;
+    await markIosCallEndedForLateVoip(<String, dynamic>{'call_id': callId});
     try {
       await FlutterCallkitIncoming.endCall(_callIdToUuid(callId));
       debugPrint('📞 endCallByCallId: $callId');
@@ -2604,7 +2701,12 @@ class CallNotificationService with WidgetsBindingObserver {
   }
 
   static Future<void> endAllCalls({bool suppressDecline = false}) async {
-    if (suppressDecline) _suppressDecline = true;
+    if (suppressDecline) {
+      _suppressDecline = true;
+      _blockDeclineToSocketUntil = DateTime.now().add(
+        const Duration(milliseconds: 1200),
+      );
+    }
     // Plugin path: ends calls shown via flutter_callkit_incoming (foreground).
     await FlutterCallkitIncoming.endAllCalls();
 
@@ -2622,5 +2724,31 @@ class CallNotificationService with WidgetsBindingObserver {
         debugPrint('📞 endAllCallKitCalls (native) error: $e');
       }
     }
+  }
+
+  /// iOS: socket/CallKit can end a call before APNs delivers VoIP. Stash
+  /// [call_id] on the native side so a *late* incoming/cancel push does not
+  /// re-ring or spam CallKit with end transactions (error 4).
+  static Future<void> markIosCallEndedForLateVoip(dynamic socketData) async {
+    if (!Platform.isIOS) return;
+    final id = _parseCallIdFromSocketMap(socketData);
+    if (id == null || id <= 0) return;
+    try {
+      const channel = MethodChannel('com.idxClient/audio');
+      await channel.invokeMethod('markCallEndedForVoip', <String, dynamic>{
+        'call_id': id,
+      });
+    } catch (e) {
+      debugPrint('📞 markCallEndedForVoip: $e');
+    }
+  }
+
+  static int? _parseCallIdFromSocketMap(dynamic data) {
+    if (data is! Map) return null;
+    final m = Map<String, dynamic>.from(data);
+    final v = m['call_id'] ?? m['callId'];
+    if (v is int) return v;
+    if (v is String) return int.tryParse(v);
+    return null;
   }
 }

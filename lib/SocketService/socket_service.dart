@@ -1659,18 +1659,24 @@ class SocketService with ChangeNotifier {
       debugPrint('📞 Call accepted: $data');
       onGlobalCallAccepted?.call(data);
     });
-    s.on('call:declined', (data) {
+    s.on('call:declined', (data) async {
       debugPrint('📞 Call declined: $data');
-      CallNotificationService.endAllCalls();
+      await CallNotificationService.markIosCallEndedForLateVoip(data);
+      await CallNotificationService.endAllCalls(suppressDecline: true);
       onGlobalCallDeclined?.call(data);
     });
     s.on('call:ended', (data) {
-      debugPrint('📞 Call ended: $data');
+      // Fires when the *server* (or caller) ends the call — not from
+      // [callDecline]/[callEnd] echo order by itself. If the UI drops right
+      // after ring with duration 0, see AppDelegate [didDeactivateAudioSession]
+      // (must not nuke unconnected/ringing CallKit).
+      debugPrint('📞 Call ended (from server over socket): $data');
       onGlobalCallEnded?.call(data);
     });
-    s.on('call:missed', (data) {
+    s.on('call:missed', (data) async {
       debugPrint('📞 Call missed: $data');
-      CallNotificationService.endAllCalls();
+      await CallNotificationService.markIosCallEndedForLateVoip(data);
+      await CallNotificationService.endAllCalls(suppressDecline: true);
       onGlobalCallMissed?.call(data);
     });
     s.on('call:participant_left', (data) {
@@ -1689,9 +1695,10 @@ class SocketService with ChangeNotifier {
       debugPrint('📞 Call accept success:Socket $data');
       onGlobalCallAcceptSuccess?.call(data);
     });
-    s.on('call:answered_elsewhere', (data) {
+    s.on('call:answered_elsewhere', (data) async {
       debugPrint('📞 Call answered elsewhere: $data');
-      CallNotificationService.endAllCalls();
+      await CallNotificationService.markIosCallEndedForLateVoip(data);
+      await CallNotificationService.endAllCalls(suppressDecline: true);
       onGlobalCallAnsweredElsewhere?.call(data);
     });
 

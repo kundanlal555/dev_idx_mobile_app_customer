@@ -342,23 +342,26 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     };
     // Call ended/cancelled — dismiss CallKit ringing on callee side
     SocketService.instance.onGlobalCallEnded = (data) {
-      debugPrint('📞 Call ended globally — dismissing CallKit + Jitsi');
-      CallNotificationService.endAllCalls();
-      clearStatus();
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        CallingOverlay.dismiss();
-        final ctx = navigatorGlobalKey.currentContext;
-        if (ctx == null) return;
-        try {
-          clearStatus();
-          Provider.of<VideoCallController>(
-            ctx,
-            listen: false,
-          ).clearStagedRingingIfNeeded();
-        } catch (e) {
-          debugPrint('📞 clearStagedRingingIfNeeded: $e');
-        }
-      });
+      (() async {
+        debugPrint('📞 Call ended globally — dismissing CallKit + Jitsi');
+        await CallNotificationService.markIosCallEndedForLateVoip(data);
+        await CallNotificationService.endAllCalls(suppressDecline: true);
+        clearStatus();
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          CallingOverlay.dismiss();
+          final ctx = navigatorGlobalKey.currentContext;
+          if (ctx == null) return;
+          try {
+            clearStatus();
+            Provider.of<VideoCallController>(
+              ctx,
+              listen: false,
+            ).clearStagedRingingIfNeeded();
+          } catch (e) {
+            debugPrint('📞 clearStagedRingingIfNeeded: $e');
+          }
+        });
+      })();
     };
 
     // Call answered on another device — dismissal is already performed by

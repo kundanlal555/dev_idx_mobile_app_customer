@@ -28,6 +28,11 @@ import WebRTC
 
     private static let kVoipNativeRingingCallId = "com.idxClient.voip_native_ringing_call_id"
     private static let kVoipNativeRingingTime = "com.idxClient.voip_native_ringing_time"
+    /// Keys = `call_id` string, values = ended timestamp. When socket/Flutter ends
+    /// a call before APNs VoIP arrives, we must not show a *second* ring from a
+    /// late incoming push, and cancel pushes should use a dummy path only.
+    private static let kVoipRecentlyEndedCallIds = "com.idxClient.voip_recently_ended_call_ids"
+    private static let kVoipRecentlyEndedTtlSeconds: TimeInterval = 300
 
     /// Set in `didFinishLaunching`. Used with VoIP to prefer native CallKit
     /// briefly after process start (killed / wake) when plugin PushKit is unreliable.
@@ -36,6 +41,72 @@ import WebRTC
     private static func clearVoipNativeRingingMarker() {
         UserDefaults.standard.removeObject(forKey: kVoipNativeRingingCallId)
         UserDefaults.standard.removeObject(forKey: kVoipNativeRingingTime)
+    }
+
+    /// Called from Flutter when a call has already been torn down (decline,
+    /// server `call:ended`, etc.) so a *late* VoIP incoming/cancel does not
+    /// conflict with live CallKit state.
+    private static func markCallIdRecentlyEndedForVoip(_ rawId: String) {
+        guard !rawId.isEmpty else { return }
+        var map = (UserDefaults.standard.dictionary(forKey: kVoipRecentlyEndedCallIds) as? [String: TimeInterval]) ?? [:]
+        let now = Date().timeIntervalSince1970
+        map[rawId] = now
+        map = map.filter { now - $0.value < kVoipRecentlyEndedTtlSeconds * 2 }
+        UserDefaults.standard.set(map, forKey: kVoipRecentlyEndedCallIds)
+    }
+
+    private static func isCallIdRecentlyEndedForVoip(_ rawId: String) -> Bool {
+        guard !rawId.isEmpty else { return false }
+        let map = (UserDefaults.standard.dictionary(forKey: kVoipRecentlyEndedCallIds) as? [String: TimeInterval]) ?? [:]
+        guard let t = map[rawId] else { return false }
+        return Date().timeIntervalSince1970 - t < kVoipRecentlyEndedTtlSeconds
+    }
+
+    /// True if CallKit has a session that has not yet connected (ringing: incoming
+    /// or outgoing). [didDeactivateAudioSession] must not call
+    /// `endAllCalls` in that case — iOS deactivates audio during normal
+    /// incoming/ringing; doing so was ending the call and surfacing
+    /// decline/timeout to the app (and often the server) while the user never
+    /// tapped anything. Plugin-only incoming (socket) has no `pendingCallExtra`.
+    private static func hasAnyUnconnectedCallKitSession() -> Bool {
+        for call in CXCallController().callObserver.calls where !call.hasEnded {
+            if !call.hasConnected { return true }
+        }
+        return false
+    }
+
+    /// iOS requires `reportNewIncomingCall` + completion for every VoIP push.
+    private static func reportDummyVoipPushThenComplete(_ completion: @escaping () -> Void) {
+        let dummyConfig = CXProviderConfiguration()
+        dummyConfig.maximumCallGroups = 1
+        dummyConfig.maximumCallsPerCallGroup = 1
+        // Specify supported handle types so the app gets user activity callback when a call is made from call history
+        dummyConfig.supportedHandleTypes = [.generic, .phoneNumber]
+
+        let dummyProvider = CXProvider(configuration: dummyConfig)
+        let dummyUUID = UUID()
+        dummyProvider.reportNewIncomingCall(with: dummyUUID, update: CXCallUpdate()) { _ in
+            dummyProvider.reportCall(with: dummyUUID, endedAt: Date(), reason: .failed)
+            completion()
+        }
+    }
+
+    /// `Data` created in native (VoIP / Recents tap-back) uses the plugin
+    /// convenience init, which defaults `appName` to **"Callkit"**. That value
+    /// becomes `CXProviderConfiguration.localizedName` — what iOS shows for
+    /// the third-party line in Phone → Recents and CallKit. Dart paths set
+    /// `appName` from `CallKitParams`; native paths must assign this too.
+    private static var callKitProviderDisplayName: String {
+        let b = Bundle.main
+        if let s = b.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String,
+           !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return s
+        }
+        if let s = b.object(forInfoDictionaryKey: "CFBundleName") as? String,
+           !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return s
+        }
+        return "Idx Client"
     }
 
     // MARK: - CallkitIncomingAppDelegate
@@ -149,6 +220,12 @@ import WebRTC
         }
         if AppDelegate.pendingCallExtra != nil {
           print("LOG: didDeactivateAudioSession — skipping endAllCalls (pendingCallExtra)")
+          return
+        }
+        // Plugin incoming from Flutter (socket) has nil pending* — a transient
+        // audio route change must NOT nuke the ringing session.
+        if AppDelegate.hasAnyUnconnectedCallKitSession() {
+          print("LOG: didDeactivateAudioSession — skip endAllCalls (CallKit not connected = ringing)")
           return
         }
         SwiftFlutterCallkitIncomingPlugin.sharedInstance?.endAllCalls()
@@ -409,21 +486,49 @@ import WebRTC
              // `app_links` for Universal Links / NSUserActivityTypeBrowsingWeb)
              // receive the callback in foreground/background. Returning
              // `false` early here would short-circuit the whole plugin chain.
-             guard userActivity.activityType == "INStartAudioCallIntent" ||
-                   userActivity.activityType == "INStartVideoCallIntent" else {
+             let actType = userActivity.activityType
+             let isRecentsCall =
+                 actType == "INStartAudioCallIntent" || actType == "INStartVideoCallIntent"
+                 || actType == "INStartCallIntent"
+             guard isRecentsCall else {
                  return super.application(application, continue: userActivity, restorationHandler: restorationHandler)
              }
 
-             guard let handleObj = userActivity.handle else {
+             // `flutter_callkit_incoming`’s `NSUserActivity.handle` only resolves
+             // `INStartAudio/VideoCallIntent`. Phone → Recents on iOS 14+ often
+             // delivers `INStartCallIntent` — handle / isVideo are nil and the
+             // app never got `startCall` (tap appears to do nothing).
+             var nameCallerRaw: String = ""
+             var handle: String = ""
+             var isVideo: Bool = false
+
+             if let hFromPlugin = userActivity.handle, let isV = userActivity.isVideo {
+                 let objData = hFromPlugin.getDecryptHandle()
+                 nameCallerRaw = objData["nameCaller"] as? String ?? ""
+                 if let h = objData["handle"] as? String, !h.isEmpty {
+                     handle = h
+                 } else {
+                     handle = hFromPlugin
+                 }
+                 isVideo = isV
+             } else if let u = userActivity.interaction,
+                       let i = u.intent as? INStartCallIntent,
+                       let c = i.contacts?.first,
+                       let h = c.personHandle?.value, !h.isEmpty {
+                 handle = h
+                 isVideo = (i.callCapability == .videoCall)
+                 if !c.displayName.isEmpty { nameCallerRaw = c.displayName }
+             } else {
+                 print(
+                    "📲 continueUserActivity: no handle (type=\(actType)) — not Audio/Video/INStartCallIntent?)"
+                 );
                  return super.application(application, continue: userActivity, restorationHandler: restorationHandler)
              }
 
-             guard let isVideo = userActivity.isVideo else {
+             if handle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                 print("📲 continueUserActivity: resolved empty handle")
                  return super.application(application, continue: userActivity, restorationHandler: restorationHandler)
              }
-             let objData = handleObj.getDecryptHandle()
-             let nameCallerRaw = objData["nameCaller"] as? String ?? ""
-             let handle = objData["handle"] as? String ?? ""
 
              // Resolve nameCaller with the same fallback order used by the
              // VoIP push handler, for consistency across incoming and
@@ -449,19 +554,66 @@ import WebRTC
                     !storedName.isEmpty, storedName != "Unknown" {
                      nameCaller = storedName
                  }
+             } else if (nameCaller.isEmpty || nameCaller == "Unknown"),
+                       handle.range(of: "^[0-9]+$", options: .regularExpression) != nil,
+                       !handle.isEmpty,
+                       let stored = UserDefaults.standard.dictionary(forKey: "last_call_info_\(handle)"),
+                       let storedName = stored["caller_name"] as? String,
+                       !storedName.isEmpty, storedName != "Unknown" {
+                 // New path: phoneNumber — Recents personHandle is the user id as digits.
+                 nameCaller = storedName
              }
              if nameCaller.isEmpty { nameCaller = "Unknown" }
-             print("📲 Tap-back → plugin.startCall(handle=\(handle), name=\(nameCaller))")
+             print("📲 [CALLKIT_LAUNCH] native | Recents tap-back | SwiftFlutterCallkitIncomingPlugin.startCall | handle=\(handle) name=\(nameCaller)")
 
              let data = flutter_callkit_incoming.Data(id: UUID().uuidString, nameCaller: nameCaller, handle: handle, type: isVideo ? 1 : 0)
 
              data.normalHandle = 1
-             // Match outgoing/incoming paths. `"email"` here caused enterprise
-             // mail handlers to hijack the tap-back call on MDM devices
-             // (the same "System Admin" redirect we saw in the fallback
-             // CXProvider). `"generic"` keeps the handle opaque to iOS so
-             // only our `plugin.startCall` path handles it.
-             data.handleType = "generic"
+             // `number` = CXHandleType.phoneNumber so the Phone app enables
+             // the call action on Recents (generic/URI was often disabled).
+             data.handleType = "number"
+             data.appName = AppDelegate.callKitProviderDisplayName
+
+             // Flutter's ACTION_CALL_START body is `Data.toJSON()` — include
+             // extra for tap-back and older OS quirks.
+             var tapExtra: [String: Any] = [
+                 "caller_name": nameCaller,
+                 "call_type": isVideo ? "video" : "audio",
+             ]
+             if handle.range(of: "^[0-9]+$", options: .regularExpression) != nil, !handle.isEmpty {
+                 tapExtra["caller_id"] = handle
+                 if let stored = UserDefaults.standard.dictionary(forKey: "last_call_info_\(handle)") {
+                     if let c = stored["chat_id"] as? String { tapExtra["chat_id"] = c }
+                     else if let c = stored["chat_id"] as? Int { tapExtra["chat_id"] = "\(c)" }
+                     else { tapExtra["chat_id"] = "" }
+                     if let n = stored["caller_name"] as? String, !n.isEmpty { tapExtra["caller_name"] = n }
+                 } else {
+                     tapExtra["chat_id"] = ""
+                 }
+             } else if handle.hasPrefix("caller_"), handle.hasSuffix("@idx.call") {
+                 let idPart = String(handle.dropFirst(7).dropLast(9))
+                 tapExtra["caller_id"] = idPart
+                 if let stored = UserDefaults.standard.dictionary(forKey: "last_call_info_\(idPart)") {
+                     if let c = stored["chat_id"] as? String { tapExtra["chat_id"] = c }
+                     else if let c = stored["chat_id"] as? Int { tapExtra["chat_id"] = "\(c)" }
+                     else { tapExtra["chat_id"] = "" }
+                     if let n = stored["caller_name"] as? String, !n.isEmpty { tapExtra["caller_name"] = n }
+                 } else {
+                     tapExtra["chat_id"] = ""
+                 }
+             } else {
+                 if let last = UserDefaults.standard.dictionary(forKey: "most_recent_caller") {
+                     let cidStr: String? = (last["caller_id"] as? String)
+                         ?? (last["caller_id"] as? Int).map { String($0) }
+                     if let cid = cidStr, !cid.isEmpty {
+                         tapExtra["caller_id"] = cid
+                     }
+                     if let c = last["chat_id"] as? String { tapExtra["chat_id"] = c }
+                     else if let c = last["chat_id"] as? Int { tapExtra["chat_id"] = "\(c)" }
+                     if let n = last["caller_name"] as? String, !n.isEmpty { tapExtra["caller_name"] = n }
+                 }
+             }
+             data.extra = tapExtra as NSDictionary
 
              // Cold-launch fallback: persist the tap-back payload so Flutter
              // can recover it once its EventChannel listener attaches. On
@@ -472,17 +624,26 @@ import WebRTC
              // Flutter's CallNotificationService.init() calls getPendingTapBack
              // on post-frame and, if a fresh (<60 s) record exists, synthesizes
              // the same CallEvent and dispatches it through _handleRecentsStartCall.
-             let pending: [String: Any] = [
+             var pending: [String: Any] = [
                  "handle": handle,
                  "nameCaller": nameCaller,
                  "type": isVideo ? 1 : 0,
                  "timestamp": Date().timeIntervalSince1970,
+                 "extra": tapExtra,
              ]
              UserDefaults.standard.set(pending, forKey: "pending_tap_back")
 
+             print("📲 [CALLKIT_LAUNCH] native | Recents | invoking plugin.startCall (ACTION_CALL_START will follow in Flutter)")
              SwiftFlutterCallkitIncomingPlugin.sharedInstance?.startCall(data, fromPushKit: true)
 
-             return super.application(application, continue: userActivity, restorationHandler: restorationHandler)
+             // Tell the system we handled the start-call handoff so the app
+             // stays the target; then let Flutter run any other delegates.
+             _ = super.application(
+                 application,
+                 continue: userActivity,
+                 restorationHandler: restorationHandler
+             )
+             return true
          }
 
   // MARK: - Missed call notification (show when foreground)
@@ -741,21 +902,16 @@ import WebRTC
                 }
 
             case "endAllCallKitCalls":
-                // Force-end all CallKit calls (plugin + Jitsi + fallback CXProvider).
-                // Order: mark fallback calls ended, then CXEnd per live UUID (ignore
-                // requesttransaction code 4), then plugin endAllCalls sweep.
+                // End every live call via CXCallController (system routes to the
+                // correct provider). Do NOT `reportCall` on `fallbackProvider`
+                // for all UUIDs — that provider only owns the AppDelegate VoIP
+                // fallback; plugin calls belong to the plugin’s CXProvider.
                 let callController = CXCallController()
                 let live = callController.callObserver.calls.filter { !$0.hasEnded }
                 if live.isEmpty {
                     SwiftFlutterCallkitIncomingPlugin.sharedInstance?.endAllCalls()
                     result(true)
                     return
-                }
-                if let provider = self?.fallbackProvider {
-                    let now = Date()
-                    for call in live {
-                        provider.reportCall(with: call.uuid, endedAt: now, reason: .remoteEnded)
-                    }
                 }
                 var seen = Set<UUID>()
                 for call in live {
@@ -958,6 +1114,22 @@ import WebRTC
                 AppDelegate.clearVoipNativeRingingMarker()
                 result(true)
 
+            case "markCallEndedForVoip":
+                // Flutter: socket/CallKit already ended this call; suppress late VoIP
+                // incoming + no-op late cancel (avoids second ring + CallKit err 4).
+                let args = call.arguments as? [String: Any]
+                let raw: String = {
+                    if let s = args?["call_id"] as? String, !s.isEmpty { return s }
+                    if let i = args?["call_id"] as? Int { return String(i) }
+                    if let n = args?["call_id"] as? NSNumber { return n.stringValue }
+                    return ""
+                }()
+                if !raw.isEmpty {
+                    AppDelegate.markCallIdRecentlyEndedForVoip(raw)
+                    print("📲 markCallEndedForVoip: call_id=\(raw)")
+                }
+                result(true)
+
             default:
                 result(FlutterMethodNotImplemented)
             }
@@ -1016,6 +1188,7 @@ import WebRTC
             let dummyConfig = CXProviderConfiguration()
             dummyConfig.maximumCallGroups = 1
             dummyConfig.maximumCallsPerCallGroup = 1
+            dummyConfig.supportedHandleTypes = [.generic, .phoneNumber]
             let dummyProvider = CXProvider(configuration: dummyConfig)
             let dummyUUID = UUID()
             dummyProvider.reportNewIncomingCall(with: dummyUUID, update: CXCallUpdate()) { _ in
@@ -1079,6 +1252,9 @@ import WebRTC
         let rawEvent = (p["event"] as? String ?? "").lowercased()
         let rawAction = (p["action"] as? String ?? "").lowercased()
         let rawType = (p["type"] as? String ?? "").lowercased()
+        // Backend may stamp cancel on `call_type` (e.g. call_cancel) instead of
+        // event/action/type — those fields must be checked or cancel is missed.
+        let rawCallType = (p["call_type"] as? String ?? "").lowercased()
         let isCancelPush: Bool = {
             // Widened to cover server variants: past-tense ("cancelled",
             // "declined"), US/UK spelling ("canceled"), and common "no
@@ -1087,24 +1263,38 @@ import WebRTC
             // callee sees a SECOND ring instead of the first being
             // silenced. Safe because regular incoming pushes never set
             // event/action/type to any of these values.
+            // Do not include bare "answered" — some payloads use it in non-cancel
+            // fields and would incorrectly end a ringing incoming.
             let cancelValues: Set<String> = [
                 "cancel", "cancelled", "canceled",
                 "end", "ended", "hangup",
                 "decline", "declined", "declined_elsewhere",
-                "answered_elsewhere", "answered",
+                "answered_elsewhere",
                 "missed", "no_answer", "timeout",
                 "call_cancel"
             ]
             return cancelValues.contains(rawEvent)
                 || cancelValues.contains(rawAction)
                 || cancelValues.contains(rawType)
+                || cancelValues.contains(rawCallType)
         }()
 
         if isCancelPush {
+            if !rawId.isEmpty, AppDelegate.isCallIdRecentlyEndedForVoip(rawId) {
+                print("📲 Cancel VoIP for call_id=\(rawId) — already ended on device; dummy only (skip end transactions)")
+                AppDelegate.reportDummyVoipPushThenComplete(completion)
+                return
+            }
             let reason = p["reason"] as? String ?? rawEvent
             print("📲 Cancel VoIP push for call=\(callUUID) (reason=\(reason))")
             self.endCallAsAnsweredElsewhere(uuid: callUUID)
             completion()
+            return
+        }
+
+        if !rawId.isEmpty, AppDelegate.isCallIdRecentlyEndedForVoip(rawId) {
+            print("📲 VoIP *incoming* for call_id=\(rawId) but this call already ended (socket/CallKit) — no second ring, dummy only")
+            AppDelegate.reportDummyVoipPushThenComplete(completion)
             return
         }
 
@@ -1145,6 +1335,7 @@ import WebRTC
                 let dummyConfig = CXProviderConfiguration()
                 dummyConfig.maximumCallGroups = 1
                 dummyConfig.maximumCallsPerCallGroup = 1
+                dummyConfig.supportedHandleTypes = [.generic, .phoneNumber]
                 let dummyProvider = CXProvider(configuration: dummyConfig)
                 let dummyUUID = UUID()
                 dummyProvider.reportNewIncomingCall(with: dummyUUID, update: CXCallUpdate()) { _ in
@@ -1154,8 +1345,10 @@ import WebRTC
                 return
             }
 
-            print("📲 Duplicate VoIP push for UUID \(callUUID) after \(String(format: "%.2f", age))s — treating as cancel/stop-ringing")
-            self.endCallAsAnsweredElsewhere(uuid: callUUID)
+            // A second push for the same UUID is often an APNs *retry* of the
+            // same *incoming* (can arrive many seconds later). It must NOT end
+            // the ring — only an explicit cancel payload does (handled above).
+            print("📲 Duplicate VoIP for UUID \(callUUID) after \(String(format: "%.2f", age))s — APNs retry, ignore (not cancel)")
             completion()
             return
         }
@@ -1210,27 +1403,29 @@ import WebRTC
         }
         if nameCaller.isEmpty { nameCaller = "Unknown" }
 
-        // If caller_id was missing from the payload, fall back to using the
-        // (possibly enriched) name as the handle key so the call still has
-        // a stable identifier.
-        if callerIdStr.isEmpty { callerIdStr = nameCaller }
+        // PhoneNumber handles must be digit-only. Never use a display name
+        // as the handle (breaks Recents + CXHandle).
+        if callerIdStr.isEmpty {
+            if nameCaller.range(of: "^[0-9]+$", options: .regularExpression) != nil {
+                callerIdStr = nameCaller
+            } else {
+                print("📲 VoIP: missing caller_id in payload; cannot use phoneNumber handle")
+                callerIdStr = "0"
+            }
+        }
 
+        // Numeric handle + phoneNumber: enables Phone app Recents call action.
         let data = flutter_callkit_incoming.Data(
             id: uuid,
             nameCaller: nameCaller,
-            handle: "caller_\(callerIdStr)@idx.call",
+            handle: callerIdStr,
             type: isVideo ? 1 : 0
         )
-        // Mirror the outgoing path (CallHelper.startCall). Without these,
-        // plugin's `getEncryptHandle()` writes an encrypted base64 blob into
-        // the CXHandle — iOS stores that opaque string in Phone Recents and
-        // tap-back-to-callback fails because the Recents entry doesn't
-        // resurface a handle our `continueUserActivity` can route. With
-        // `normalHandle = 1` the raw `caller_<id>@idx.call` reaches Recents,
-        // matching the outgoing entry shape so tap-back works uniformly.
+        // `normalHandle = 1` keeps handle readable in Recents (no AES blob).
         data.normalHandle = 1
-        data.handleType = "generic"
+        data.handleType = "number"
         data.ringtonePath = "phone_to_phone.caf"
+        data.appName = AppDelegate.callKitProviderDisplayName
 
         var extra: [String: Any] = p["extra"] as? [String: Any] ?? [:]
         if extra.isEmpty {
@@ -1284,14 +1479,15 @@ import WebRTC
             // when the socket event races after this VoIP (single CallKit face).
             UserDefaults.standard.set(rawId, forKey: AppDelegate.kVoipNativeRingingCallId)
             UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: AppDelegate.kVoipNativeRingingTime)
-            print("📲 VoIP → plugin (foreground, warm) state=\(appState.rawValue) age=\(String(format: "%.2f", secondsSinceLaunch))s")
+            print("📲 [CALLKIT_LAUNCH] native | VoIP | plugin (flutter_callkit_incoming) | call_id=\(rawId) uuid=\(uuid) appState=\(appState.rawValue) launchAge=\(String(format: "%.2f", secondsSinceLaunch))s")
             plugin.showCallkitIncoming(data, fromPushKit: true) {
+                print("📲 [CALLKIT_LAUNCH] native | VoIP | plugin | showCallkitIncoming completion for call_id=\(rawId)")
                 completion()
             }
             return
         }
 
-        print("📲 VoIP → fallback CXProvider (killed/cold/bg) state=\(appState.rawValue) flutterReady=\(AppDelegate.isFlutterCallKitReady) age=\(String(format: "%.2f", secondsSinceLaunch))s")
+        print("📲 [CALLKIT_LAUNCH] native | VoIP | fallback AppDelegate CXProvider | call_id=\(rawId) uuid=\(uuid) appState=\(appState.rawValue) flutterReady=\(AppDelegate.isFlutterCallKitReady) launchAge=\(String(format: "%.2f", secondsSinceLaunch))s")
 
         UserDefaults.standard.set(rawId, forKey: AppDelegate.kVoipNativeRingingCallId)
         UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: AppDelegate.kVoipNativeRingingTime)
@@ -1303,6 +1499,7 @@ import WebRTC
         config.supportsVideo = isVideo
         config.maximumCallGroups = 1
         config.maximumCallsPerCallGroup = 1
+        config.supportedHandleTypes = [.generic, .phoneNumber]
         config.ringtoneSound = "phone_to_phone.caf"
 
         let provider = CXProvider(configuration: config)
@@ -1310,18 +1507,9 @@ import WebRTC
         self.fallbackProvider = provider
 
         let callUpdate = CXCallUpdate()
-        // Use .generic handle type (matches the plugin's foreground path —
-        // `handleType: 'generic'` with `normalHandle: 1`). On devices with an
-        // Exchange / MDM / Outlook profile, `.emailAddress` causes iOS to
-        // auto-link the "caller_<id>@idx.call" shape to a directory contact
-        // (often rendered as "System Admin") and route Recents taps through
-        // an enterprise mail/voice handler — hijacking our tap-back flow.
-        //
-        // `.generic` + the raw `caller_<id>@idx.call` value is preserved in
-        // Phone Recents on iOS 14+ (the plugin path already relies on this),
-        // so tap-back extraction at `continueUserActivity` still works.
-        // `localizedCallerName` drives the display name iOS shows.
-        callUpdate.remoteHandle = CXHandle(type: .generic, value: "caller_\(callerIdStr)@idx.call")
+        // phoneNumber: required for the system to treat Recents entry as
+        // callable. Value is the app user id (digits) — same as plugin path.
+        callUpdate.remoteHandle = CXHandle(type: .phoneNumber, value: callerIdStr)
         callUpdate.localizedCallerName = nameCaller
         callUpdate.hasVideo = isVideo
         callUpdate.supportsGrouping = false
@@ -1329,9 +1517,9 @@ import WebRTC
 
         provider.reportNewIncomingCall(with: callUUID, update: callUpdate) { error in
             if let error = error {
-                print("CXProvider reportNewIncomingCall error: \(error.localizedDescription)")
+                print("📲 [CALLKIT_LAUNCH] native | fallback | reportNewIncomingCall ERROR call_id=\(rawId) \(error.localizedDescription)")
             } else {
-                print("CXProvider reportNewIncomingCall success")
+                print("📲 [CALLKIT_LAUNCH] native | fallback | reportNewIncomingCall OK call_id=\(rawId) callUUID=\(callUUID)")
             }
             completion()
         }
@@ -1361,6 +1549,7 @@ import WebRTC
         let dummyConfig = CXProviderConfiguration()
         dummyConfig.maximumCallGroups = 1
         dummyConfig.maximumCallsPerCallGroup = 1
+        dummyConfig.supportedHandleTypes = [.generic, .phoneNumber]
         let dummyProvider = CXProvider(configuration: dummyConfig)
         let dummyUUID = UUID()
         dummyProvider.reportNewIncomingCall(with: dummyUUID, update: CXCallUpdate()) { _ in
@@ -1384,7 +1573,12 @@ import WebRTC
         let endAction = CXEndCallAction(call: callUUID)
         controller.request(CXTransaction(action: endAction)) { error in
             if let error = error {
-                print("📲 Cancel: CXCallController end error: \(error.localizedDescription)")
+                let n = error as NSError
+                if n.domain == "com.apple.CallKit.error.requesttransaction", n.code == 4 {
+                    print("📲 Cancel: CXCallController end (no live UUID — call already gone): \(callUUID)")
+                } else {
+                    print("📲 Cancel: CXCallController end error: \(error.localizedDescription)")
+                }
             } else {
                 print("📲 Cancel: CXCallController end OK for \(callUUID)")
             }
@@ -1404,7 +1598,12 @@ import WebRTC
             let endAction = CXEndCallAction(call: call.uuid)
             sweepController.request(CXTransaction(action: endAction)) { error in
                 if let error = error {
-                    print("📲 Cancel sweep: end \(call.uuid) error: \(error.localizedDescription)")
+                    let n = error as NSError
+                    if n.domain == "com.apple.CallKit.error.requesttransaction", n.code == 4 {
+                        print("📲 Cancel sweep: \(call.uuid) already gone (code 4)")
+                    } else {
+                        print("📲 Cancel sweep: end \(call.uuid) error: \(error.localizedDescription)")
+                    }
                 } else {
                     print("📲 Cancel sweep: ended \(call.uuid)")
                 }

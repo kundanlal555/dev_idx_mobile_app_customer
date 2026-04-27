@@ -116,9 +116,9 @@ class CallHelper {
         id: preCallUuid,
         nameCaller: safeName,
         appName: 'IDX Client',
-        // Same handle shape as the incoming path — keeps Recents tap-back
-        // caller_id extraction working for the outgoing entry too.
-        handle: 'caller_$otherUserId@idx.call',
+        // Digits + phoneNumber handle: iOS enables the call-back control in
+        // Phone → Recents (generic/URI-shaped handles are often disabled).
+        handle: '$otherUserId',
         normalHandle: 1,
         type: audioOnly ? 0 : 1,
         extra: {
@@ -131,7 +131,7 @@ class CallHelper {
         },
         ios: IOSParams(
           iconName: 'CallKitLogo',
-          handleType: 'generic',
+          handleType: 'number',
           supportsVideo: !audioOnly,
           maximumCallGroups: 1,
           maximumCallsPerCallGroup: 1,
@@ -149,8 +149,8 @@ class CallHelper {
       );
 
       debugPrint(
-        '📞 CallHelper.startCall: outgoing CallKit session '
-        'startCall(uuid=$preCallUuid, to=$otherUserId, name=$safeName)',
+        '📲 [CALLKIT_LAUNCH] flutter | outgoing | CallHelper.startCall | '
+        'toUserId=$otherUserId uuid=$preCallUuid name=$safeName',
       );
       // Pre-arm AVAudioSession to .playback BEFORE the plugin reports
       // CXStartCallAction. iOS activates the session at whatever

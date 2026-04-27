@@ -157,8 +157,7 @@ class NotificationService {
         );
 
         if (initialMessage.data['type'] == "call_cancel") {
-          CallNotificationService.endAllCalls();
-          await CallNotificationService.endAllCalls();
+          await CallNotificationService.endAllCalls(suppressDecline: true);
           return;
         }
         return;
@@ -196,7 +195,7 @@ class NotificationService {
           '📞 FCM foreground cancel push → endAllCalls '
           '(call_id=${data['call_id']}, reason=${data['reason']})',
         );
-        await CallNotificationService.endAllCalls();
+        await CallNotificationService.endAllCalls(suppressDecline: true);
         return;
       }
       print("jklskajsdk${message.data.toString()}");
@@ -467,8 +466,7 @@ class NotificationService {
   ) async {
     NotificationEntity? notification = NotificationEntity.fromJson(map);
     if (notification.type.toString() == "call_cancel") {
-      CallNotificationService.endAllCalls();
-      await CallNotificationService.endAllCalls();
+      await CallNotificationService.endAllCalls(suppressDecline: true);
       return;
     } else if (notification.type.toString() == "CHAT_MESSAGE") {
       Navigator.pushNamed(

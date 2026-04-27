@@ -93,6 +93,7 @@
 	<string>This app requires access to your photo library to allow you to select and upload images.</string>
 	<key>NSUserActivityTypes</key>
 	<array>
+		<string>INStartCallIntent</string>
 		<string>INStartAudioCallIntent</string>
 		<string>INStartVideoCallIntent</string>
 	</array>

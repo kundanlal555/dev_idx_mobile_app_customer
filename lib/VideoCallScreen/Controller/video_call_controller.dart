@@ -928,7 +928,7 @@ class VideoCallController extends ChangeNotifier {
     }
 
     JitsiService().hangUp();
-    CallNotificationService.endAllCalls();
+    CallNotificationService.endAllCalls(suppressDecline: true);
     CallingOverlay.dismiss();
     switch (reason) {
       case 'no_answer':
@@ -1124,7 +1124,7 @@ class VideoCallController extends ChangeNotifier {
         }
         JitsiService().reset();
         CallHelper.resetCallState();
-        CallNotificationService.endAllCalls();
+        CallNotificationService.endAllCalls(suppressDecline: true);
       };
     } else {
       JitsiService().onCallJoined = null;
@@ -1199,7 +1199,7 @@ class VideoCallController extends ChangeNotifier {
       }
       // End all CallKit/CXProvider sessions so iOS doesn't block
       // the next incoming call (maximumCallsPerCallGroup: 1).
-      CallNotificationService.endAllCalls();
+      CallNotificationService.endAllCalls(suppressDecline: true);
     }
     debugPrint('📞 Call state reset → idle (endCallKit=$endCallKit)');
   }
