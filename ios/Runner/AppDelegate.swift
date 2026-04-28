@@ -399,54 +399,98 @@ import WebRTC
         }
     }
 
+    // MARK: - Phone Recents synthetic handle / INStartCallIntent
+
+    /// Digits-only, matches Flutter `lib/VideoCallScreen/call_kit_handle.dart`.
+    private static func syntheticPhoneHandle(forCallerId callerIdStr: String) -> String {
+        let n = UInt64(callerIdStr) ?? 0
+        let clipped = min(n, 999999999999)
+        return String(format: "883%012llu", clipped)
+    }
+
+    /// `flutter_callkit_incoming`'s NSUserActivity handle only unwraps Audio/Video.
+    private func idxResolveIncomingCallHandle(for userActivity: NSUserActivity) -> String? {
+        switch userActivity.activityType {
+        case "INStartAudioCallIntent":
+            fallthrough
+        case "INStartVideoCallIntent":
+            return userActivity.handle
+        case "INStartCallIntent":
+            if #available(iOS 14.0, *) {
+                guard let intent = userActivity.interaction?.intent as? INStartCallIntent else {
+                    return nil
+                }
+                return intent.contacts?.first?.personHandle?.value
+            }
+            return nil
+        default:
+            return nil
+        }
+    }
+
+    private func idxIncomingCallIsVideo(for userActivity: NSUserActivity) -> Bool {
+        switch userActivity.activityType {
+        case "INStartVideoCallIntent":
+            return true
+        case "INStartAudioCallIntent":
+            return false
+        case "INStartCallIntent":
+            if #available(iOS 14.0, *) {
+                guard let intent = userActivity.interaction?.intent as? INStartCallIntent else {
+                    return false
+                }
+                return intent.callCapability == .videoCall
+            }
+            return false
+        default:
+            return userActivity.isVideo ?? false
+        }
+    }
+
      // Call back from Recent history
          override func application(_ application: UIApplication,
                                    continue userActivity: NSUserActivity,
                                    restorationHandler: @escaping ([UIUserActivityRestoring]?) -> Void) -> Bool {
 
-             // Fall through to super for any non-CallKit activity so Flutter
-             // plugins registered via FlutterAppLifeCycleDelegate (notably
-             // `app_links` for Universal Links / NSUserActivityTypeBrowsingWeb)
-             // receive the callback in foreground/background. Returning
-             // `false` early here would short-circuit the whole plugin chain.
-             guard userActivity.activityType == "INStartAudioCallIntent" ||
-                   userActivity.activityType == "INStartVideoCallIntent" else {
+             let activityTypes: Set<String> = [
+                "INStartAudioCallIntent",
+                "INStartVideoCallIntent",
+                "INStartCallIntent",
+             ]
+
+             guard activityTypes.contains(userActivity.activityType) else {
                  return super.application(application, continue: userActivity, restorationHandler: restorationHandler)
              }
 
-             guard let handleObj = userActivity.handle else {
+             guard let handleObj = idxResolveIncomingCallHandle(for: userActivity)
+                ?? userActivity.handle else {
                  return super.application(application, continue: userActivity, restorationHandler: restorationHandler)
              }
 
-             guard let isVideo = userActivity.isVideo else {
-                 return super.application(application, continue: userActivity, restorationHandler: restorationHandler)
-             }
+             let isVideo = idxIncomingCallIsVideo(for: userActivity)
              let objData = handleObj.getDecryptHandle()
              let nameCallerRaw = objData["nameCaller"] as? String ?? ""
-             let handle = objData["handle"] as? String ?? ""
+             var handle = objData["handle"] as? String ?? ""
 
-             // Resolve nameCaller with the same fallback order used by the
-             // VoIP push handler, for consistency across incoming and
-             // tap-back paths:
-             //   1. nameCaller from the NSUserActivity payload (if iOS
-             //      preserved it — usually empty, since iOS only carries
-             //      CXHandle.value + isVideo across Phone Recents taps).
-             //   2. caller_name from UserDefaults `last_call_info_<id>`
-             //      populated by prior incoming pushes and the
-             //      registerCaller/registerCallers method channel.
-             //   3. "Unknown" as the ultimate fallback.
-             //
-             // data.nameCaller drives `callUpdate.localizedCallerName` in
-             // the plugin, which iOS honours in Recents on iOS 14+.
+             if handle.isEmpty {
+                 handle = handleObj
+             }
+
              var nameCaller = nameCallerRaw
-             if (nameCaller.isEmpty || nameCaller == "Unknown"),
-                handle.hasPrefix("caller_"), handle.hasSuffix("@idx.call") {
-                 let callerIdFromHandle = handle
-                     .replacingOccurrences(of: "caller_", with: "")
-                     .replacingOccurrences(of: "@idx.call", with: "")
-                 if let stored = UserDefaults.standard.dictionary(forKey: "last_call_info_\(callerIdFromHandle)"),
-                    let storedName = stored["caller_name"] as? String,
-                    !storedName.isEmpty, storedName != "Unknown" {
+             if nameCaller.isEmpty || nameCaller == "Unknown" {
+                 if handle.hasPrefix("caller_"), handle.hasSuffix("@idx.call") {
+                     let callerIdFromHandle = handle
+                         .replacingOccurrences(of: "caller_", with: "")
+                         .replacingOccurrences(of: "@idx.call", with: "")
+                     if let stored = UserDefaults.standard.dictionary(forKey: "last_call_info_\(callerIdFromHandle)"),
+                        let storedName = stored["caller_name"] as? String,
+                        !storedName.isEmpty, storedName != "Unknown" {
+                         nameCaller = storedName
+                     }
+                 } else if let cid = AppDelegate.lookupCallerIdKey(fromSyntheticOrLegacyHandle: handle),
+                          let stored = UserDefaults.standard.dictionary(forKey: "last_call_info_\(cid)"),
+                          let storedName = stored["caller_name"] as? String,
+                          !storedName.isEmpty, storedName != "Unknown" {
                      nameCaller = storedName
                  }
              }
@@ -456,22 +500,8 @@ import WebRTC
              let data = flutter_callkit_incoming.Data(id: UUID().uuidString, nameCaller: nameCaller, handle: handle, type: isVideo ? 1 : 0)
 
              data.normalHandle = 1
-             // Match outgoing/incoming paths. `"email"` here caused enterprise
-             // mail handlers to hijack the tap-back call on MDM devices
-             // (the same "System Admin" redirect we saw in the fallback
-             // CXProvider). `"generic"` keeps the handle opaque to iOS so
-             // only our `plugin.startCall` path handles it.
-             data.handleType = "generic"
+             data.handleType = "number"
 
-             // Cold-launch fallback: persist the tap-back payload so Flutter
-             // can recover it once its EventChannel listener attaches. On
-             // killed-state tap-back, plugin.startCall fires ACTION_CALL_START
-             // ~immediately but the Flutter engine needs 300–1000 ms to boot
-             // and subscribe — without this bridge, that event is dropped.
-             //
-             // Flutter's CallNotificationService.init() calls getPendingTapBack
-             // on post-frame and, if a fresh (<60 s) record exists, synthesizes
-             // the same CallEvent and dispatches it through _handleRecentsStartCall.
              let pending: [String: Any] = [
                  "handle": handle,
                  "nameCaller": nameCaller,
@@ -482,8 +512,23 @@ import WebRTC
 
              SwiftFlutterCallkitIncomingPlugin.sharedInstance?.startCall(data, fromPushKit: true)
 
-             return super.application(application, continue: userActivity, restorationHandler: restorationHandler)
+             super.application(application, continue: userActivity, restorationHandler: restorationHandler)
+             return true
          }
+
+    private static func lookupCallerIdKey(fromSyntheticOrLegacyHandle handle: String) -> String? {
+        if handle.contains("@idx.call") {
+             let trimmed = handle
+                .replacingOccurrences(of: "caller_", with: "")
+                .replacingOccurrences(of: "@idx.call", with: "")
+             if !trimmed.isEmpty { return trimmed }
+        }
+        let digits = handle.filter { $0.isNumber }
+        guard digits.hasPrefix("883"), digits.count >= 4 else { return nil }
+        let rest = String(digits.dropFirst(3))
+        guard let n = UInt64(rest), n > 0 else { return nil }
+        return String(n)
+    }
 
   // MARK: - Missed call notification (show when foreground)
 
@@ -995,6 +1040,7 @@ import WebRTC
         guard type == .voIP else {
             print("📲 ERROR: Non-VoIP push received — reporting dummy call to prevent iOS kill")
             let dummyProvider = CXProvider(configuration: CXProviderConfiguration())
+            
             let dummyUUID = UUID()
             dummyProvider.reportNewIncomingCall(with: dummyUUID, update: CXCallUpdate()) { _ in
                 dummyProvider.reportCall(with: dummyUUID, endedAt: nil, reason: .failed)
@@ -1016,6 +1062,7 @@ import WebRTC
             let dummyConfig = CXProviderConfiguration()
             dummyConfig.maximumCallGroups = 1
             dummyConfig.maximumCallsPerCallGroup = 1
+            dummyConfig.supportedHandleTypes = [.generic, .phoneNumber]
             let dummyProvider = CXProvider(configuration: dummyConfig)
             let dummyUUID = UUID()
             dummyProvider.reportNewIncomingCall(with: dummyUUID, update: CXCallUpdate()) { _ in
@@ -1145,6 +1192,7 @@ import WebRTC
                 let dummyConfig = CXProviderConfiguration()
                 dummyConfig.maximumCallGroups = 1
                 dummyConfig.maximumCallsPerCallGroup = 1
+                dummyConfig.supportedHandleTypes = [.generic, .phoneNumber]
                 let dummyProvider = CXProvider(configuration: dummyConfig)
                 let dummyUUID = UUID()
                 dummyProvider.reportNewIncomingCall(with: dummyUUID, update: CXCallUpdate()) { _ in
@@ -1215,21 +1263,17 @@ import WebRTC
         // a stable identifier.
         if callerIdStr.isEmpty { callerIdStr = nameCaller }
 
+        let plugHandle = AppDelegate.syntheticPhoneHandle(forCallerId: callerIdStr)
         let data = flutter_callkit_incoming.Data(
             id: uuid,
             nameCaller: nameCaller,
-            handle: "caller_\(callerIdStr)@idx.call",
+            handle: plugHandle,
             type: isVideo ? 1 : 0
         )
-        // Mirror the outgoing path (CallHelper.startCall). Without these,
-        // plugin's `getEncryptHandle()` writes an encrypted base64 blob into
-        // the CXHandle — iOS stores that opaque string in Phone Recents and
-        // tap-back-to-callback fails because the Recents entry doesn't
-        // resurface a handle our `continueUserActivity` can route. With
-        // `normalHandle = 1` the raw `caller_<id>@idx.call` reaches Recents,
-        // matching the outgoing entry shape so tap-back works uniformly.
+        // `normalHandle = 1` keeps the raw numeric handle out of AES/b64 blobs.
+        // Handle shape matches Flutter `call_kit_handle.dart` (883 + 12 digits).
         data.normalHandle = 1
-        data.handleType = "generic"
+        data.handleType = "number"
         data.ringtonePath = "phone_to_phone.caf"
 
         var extra: [String: Any] = p["extra"] as? [String: Any] ?? [:]
@@ -1303,6 +1347,7 @@ import WebRTC
         config.supportsVideo = isVideo
         config.maximumCallGroups = 1
         config.maximumCallsPerCallGroup = 1
+        config.supportedHandleTypes = [.generic, .phoneNumber]
         config.ringtoneSound = "phone_to_phone.caf"
 
         let provider = CXProvider(configuration: config)
@@ -1310,18 +1355,9 @@ import WebRTC
         self.fallbackProvider = provider
 
         let callUpdate = CXCallUpdate()
-        // Use .generic handle type (matches the plugin's foreground path —
-        // `handleType: 'generic'` with `normalHandle: 1`). On devices with an
-        // Exchange / MDM / Outlook profile, `.emailAddress` causes iOS to
-        // auto-link the "caller_<id>@idx.call" shape to a directory contact
-        // (often rendered as "System Admin") and route Recents taps through
-        // an enterprise mail/voice handler — hijacking our tap-back flow.
-        //
-        // `.generic` + the raw `caller_<id>@idx.call` value is preserved in
-        // Phone Recents on iOS 14+ (the plugin path already relies on this),
-        // so tap-back extraction at `continueUserActivity` still works.
-        // `localizedCallerName` drives the display name iOS shows.
-        callUpdate.remoteHandle = CXHandle(type: .generic, value: "caller_\(callerIdStr)@idx.call")
+        callUpdate.remoteHandle = CXHandle(
+            type: .phoneNumber,
+            value: AppDelegate.syntheticPhoneHandle(forCallerId: callerIdStr))
         callUpdate.localizedCallerName = nameCaller
         callUpdate.hasVideo = isVideo
         callUpdate.supportsGrouping = false
@@ -1361,6 +1397,7 @@ import WebRTC
         let dummyConfig = CXProviderConfiguration()
         dummyConfig.maximumCallGroups = 1
         dummyConfig.maximumCallsPerCallGroup = 1
+        dummyConfig.supportedHandleTypes = [.generic, .phoneNumber]
         let dummyProvider = CXProvider(configuration: dummyConfig)
         let dummyUUID = UUID()
         dummyProvider.reportNewIncomingCall(with: dummyUUID, update: CXCallUpdate()) { _ in

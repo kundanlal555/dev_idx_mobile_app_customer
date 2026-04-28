@@ -1418,6 +1418,7 @@ import 'AppUtils/app_export_file.dart';
 import 'SocketService/socket_service.dart';
 import 'SocketService/call_rest_fallback.dart';
 import 'VideoCallScreen/Controller/video_call_controller.dart';
+import 'VideoCallScreen/call_kit_handle.dart';
 import 'VideoCallScreen/call_helper.dart';
 import 'VideoCallScreen/calling_overlay.dart';
 import 'VideoCallScreen/jitsi_service.dart';
@@ -1671,11 +1672,14 @@ class CallNotificationService with WidgetsBindingObserver {
         break;
 
       case Event.actionCallStart:
-        debugPrint('📞 Outgoing call started');
-        // // Fired when user taps a Phone Recents entry and AppDelegate calls
-        // // plugin.startCall(...). We extract caller_id from the handle
-        // // ("caller_<id>@idx.call") and initiate the outgoing call.
-        // _handleRecentsStartCall(event);
+        debugPrint('📞 Outgoing call started (Recents tap-back / plugin.startCall)');
+        // iPhone Phone → Recents only (Android has no equivalent tap-back).
+        // On iOS the plugin also emits this for in-app outgoing CallKit
+        // sessions; those use ids prefixed with ffffffff- (see CallHelper).
+        if (Platform.isIOS &&
+            !_isIosAppOriginatedOutgoingCallKit(event)) {
+          _handleRecentsStartCall(event);
+        }
         break;
       case Event.actionCallAccept:
         _suppressDecline = true;
@@ -1712,9 +1716,6 @@ class CallNotificationService with WidgetsBindingObserver {
         break;
       case Event.actionCallCallback:
         _handleCallback(event);
-        break;
-        // case Event.actionCallCallback:
-        //   _handleCustomAction(event);
         break;
       default:
         debugPrint('📞 Unhandled: ${event.event}');
@@ -2179,6 +2180,16 @@ class CallNotificationService with WidgetsBindingObserver {
     }
   }
 
+  /// True when [event] is the CallKit session created by [CallHelper.startCall]
+  /// (outgoing from the app). Those must not run [_handleRecentsStartCall] or
+  /// the user would place the same call twice.
+  bool _isIosAppOriginatedOutgoingCallKit(CallEvent event) {
+    if (!Platform.isIOS) return false;
+    final body = event.body as Map? ?? {};
+    final id = body['id']?.toString() ?? body['uuid']?.toString() ?? '';
+    return id.startsWith('ffffffff-');
+  }
+
   Future<void> _handleRecentsStartCall(CallEvent event) async {
     try {
       final body = event.body as Map? ?? {};
@@ -2191,14 +2202,7 @@ class CallNotificationService with WidgetsBindingObserver {
         '📞 Recents tap: handle=$handle, name=$nameCaller, audioOnly=$audioOnly',
       );
 
-      // Extract caller_id from "caller_<id>@idx.call"
-      int? callerId;
-      if (handle.startsWith('caller_') && handle.endsWith('@idx.call')) {
-        final idStr = handle
-            .replaceFirst('caller_', '')
-            .replaceFirst('@idx.call', '');
-        callerId = int.tryParse(idStr);
-      }
+      int? callerId = iosCallerIdFromAnyCallKitHandle(handle);
 
       if (callerId == null || callerId <= 0) {
         debugPrint('📞 Recents tap: no valid caller_id in handle=$handle');
@@ -2273,16 +2277,10 @@ class CallNotificationService with WidgetsBindingObserver {
     String callerName = extra['caller_name']?.toString() ?? '';
     final callType = extra['call_type']?.toString() ?? 'video';
 
-    // Fallback: extras missing (push-originated missed call may not carry
-    // them) — parse handle "caller_<id>@idx.call" shape.
+    // Fallback: extras missing — parse CallKit handle (synthetic or legacy).
     if (callerId == null || callerId <= 0) {
       final handle = event.body?['handle']?.toString() ?? '';
-      if (handle.startsWith('caller_') && handle.endsWith('@idx.call')) {
-        final idStr = handle
-            .replaceFirst('caller_', '')
-            .replaceFirst('@idx.call', '');
-        callerId = int.tryParse(idStr);
-      }
+      callerId = iosCallerIdFromAnyCallKitHandle(handle);
     }
 
     if (callerId == null || callerId <= 0) {
@@ -2441,10 +2439,12 @@ class CallNotificationService with WidgetsBindingObserver {
       },
       appName: 'IDX Client',
       avatar: callerAvatar?.startsWith('http') == true ? callerAvatar : null,
-      // Use email handle — iOS preserves this across Phone Recents taps
-      // (unlike generic handles which get anonymized). localizedCallerName
-      // (set via nameCaller below) still shows the user's name in Recents.
-      handle: 'caller_${callerId ?? 0}@idx.call',
+      // iOS: digits-only synthetic for CXHandle.phoneNumber (see call_kit_handle).
+      // Android keeps legacy email-shaped handle for display.
+      handle:
+          Platform.isIOS
+              ? iosCallKitSyntheticHandleForUserId(callerId ?? 0)
+              : 'caller_${callerId ?? 0}@idx.call',
       // normalHandle = 1 disables the plugin's AES-encryption of the handle.
       // Without it the plugin JSON-encodes `{nameCaller, handle, extras}`
       // and AES-encrypts it into a base64 blob that becomes CXHandle.value
@@ -2483,7 +2483,9 @@ class CallNotificationService with WidgetsBindingObserver {
       ),
       ios: IOSParams(
         iconName: 'CallKitLogo',
-        handleType: 'generic',
+        // `number` → CXHandle.phoneNumber — iOS Phone → Recents shows an
+        // enabled call button (`.generic` often leaves it greyed out).
+        handleType: 'number',
 
         supportsVideo: true,
         maximumCallGroups: 1,

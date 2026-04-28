@@ -7,6 +7,7 @@ import 'package:permission_handler/permission_handler.dart';
 
 import '../AppUtils/app_export_file.dart';
 import 'Controller/video_call_controller.dart';
+import 'call_kit_handle.dart';
 import 'caller_directory.dart';
 
 class CallHelper {
@@ -116,9 +117,8 @@ class CallHelper {
         id: preCallUuid,
         nameCaller: safeName,
         appName: 'IDX Client',
-        // Same handle shape as the incoming path — keeps Recents tap-back
-        // caller_id extraction working for the outgoing entry too.
-        handle: 'caller_$otherUserId@idx.call',
+        // Digits-only handle so Phone Recents accepts `phoneNumber` CallKit taps.
+        handle: iosCallKitSyntheticHandleForUserId(otherUserId),
         normalHandle: 1,
         type: audioOnly ? 0 : 1,
         extra: {
@@ -131,7 +131,8 @@ class CallHelper {
         },
         ios: IOSParams(
           iconName: 'CallKitLogo',
-          handleType: 'generic',
+          // Matches incoming path: phoneNumber so Phone Recents enables callback.
+          handleType: 'number',
           supportsVideo: !audioOnly,
           maximumCallGroups: 1,
           maximumCallsPerCallGroup: 1,
