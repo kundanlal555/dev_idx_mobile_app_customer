@@ -1126,6 +1126,8 @@ import WebRTC
         let rawEvent = (p["event"] as? String ?? "").lowercased()
         let rawAction = (p["action"] as? String ?? "").lowercased()
         let rawType = (p["type"] as? String ?? "").lowercased()
+       
+        let rawCallType = (p["call_type"] as? String ?? "").lowercased()
         let isCancelPush: Bool = {
             // Widened to cover server variants: past-tense ("cancelled",
             // "declined"), US/UK spelling ("canceled"), and common "no
@@ -1145,6 +1147,7 @@ import WebRTC
             return cancelValues.contains(rawEvent)
                 || cancelValues.contains(rawAction)
                 || cancelValues.contains(rawType)
+                || cancelValues.contains(rawCallType)
         }()
 
         if isCancelPush {
